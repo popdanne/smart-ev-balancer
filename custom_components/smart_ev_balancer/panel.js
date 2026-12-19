@@ -1,0 +1,132 @@
+const names=['Nät L1','Nät L2','Nät L3','Laddbox L1','Laddbox L2','Laddbox L3','Solproduktion','Laddeffekt','Nätimport','Nätexport','Ansluten','Kontaktor'];
+const keys=['l1','l2','l3','ev1','ev2','ev3','solar','power','grid_in','grid_out','connected','contactor'];
+const limits=[15,15,15,35,35,35,360,35,20,20,35,35];
+const fmt=(n,u='A')=>Number.isFinite(n)?n.toLocaleString('sv-SE',{maximumFractionDigits:u==='A'?1:2})+' '+u:'–';
+function splitPhase(g,c,skew,exported){
+  if(!Number.isFinite(g)||!Number.isFinite(c)||c>g||Math.abs(skew)>15||!Number.isFinite(skew)||exported!==0)return null;
+  return [g-c,c];
+}
+function meanCurrent(amps){
+  if(amps.length!==3||!amps.every(Number.isFinite))return '';
+  return ' ('+fmt(Math.round((amps[0]+amps[1]+amps[2])/3))+')';
+}
+class SmartEVLive extends HTMLElement {
+  constructor(){
+    super();
+    this.attachShadow({mode:'open'}).innerHTML=`
+<style>
+:host{display:block;height:100%;overflow:auto;background:#f3f6f7;color:#13393a;font:16px/1.5 system-ui}
+main{max-width:900px;margin:auto;padding:16px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header{justify-content:flex-start}header span{margin-left:auto;background:#e2eaec;border-radius:20px;padding:5px 13px}
+section,details{margin:14px 0;background:white;border:1px solid #dfe6e7;border-radius:20px;padding:20px}
+.hero{background:#103d40;color:white}.hero strong{display:block;font-size:clamp(34px,6vw,58px);color:#99f2cd}
+small{font-size:14px}h2{font-size:18px;margin:0 0 12px}summary{cursor:pointer}
+.track{height:28px;display:flex;border-radius:6px;background:linear-gradient(to right,#e9eeee 96.875%,#ffe4bf 96.875%);margin:5px 0 14px;overflow:hidden}
+.track span{background:#104747;color:white;text-align:center;line-height:28px;white-space:nowrap;overflow:hidden;font-size:13px;font-weight:650;flex:none}
+
+#state.on{background:#c8f5e1;color:#07563e}#state.warn,.hot,.warn{color:#a03915}#state.warn{background:#ffe5cb}
+#event:empty{display:none}#event{margin-top:8px}#event,.info{font-size:14px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}.legend b:before{content:'';display:inline-block;width:10px;height:10px;background:#104747;margin-right:6px;border-radius:3px}.legend b+b:before{background:#137e5f}
+.track span+span{background:#137e5f}.single span{background:#687579}
+</style><main><header><ha-menu-button></ha-menu-button><b>Smart EV Balancer</b><span id="state" role="status"></span></header>
+<div id="event"></div>
+<section class="hero"><div class="row"><b id="car"></b><small id="stamp"></small></div><strong><span id="power"></span><span id="mean" title="Medelström för laddboxens tre faser" style="font-size:.72em;white-space:nowrap"></span></strong><div id="ev"></div></section>
+<section><div class="row"><h2>Nätström per fas</h2><small>3 × 16 A · Förvarning 15,5 A</small></div>
+${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><div class="track"><span></span><span></span></div>`).join('')}
+<div class="legend"><b>Övrig nettolast</b><b>Laddbox</b></div><small id="note"></small><div id="margin"></div></section>
+<section class="row">${['Nätimport','Nätexport','Solproduktion'].map((n,i)=>`<div>${n}<br><b id="p${i}"></b></div>`).join('')}</section>
+<details><summary id="health"></summary>${names.map((n,i)=>`<div class="row">${n}<span id="age${i}"></span></div>`).join('')}</details>
+
+<div class="info">Begränsande fas · <b id="limiting"></b><br>Stopp via Tibber vid minst 15,5 A i 10 s eller direkt över 16 A. Molnanrop kan dröja eller utebli. Ingen automatisk återstart.</div></main>`;
+  }
+  connectedCallback(){
+    this.visible=()=>{if(!document.hidden){this.next=0;this.update()}};
+    document.addEventListener('visibilitychange',this.visible);
+    this.tick=setInterval(()=>this.update(),1000);
+    this.update()
+  }
+  disconnectedCallback(){
+    clearInterval(this.tick);
+    document.removeEventListener('visibilitychange',this.visible);
+    this.data=null;this.next=0
+  }
+  set narrow(v){this.shadowRoot.querySelector('ha-menu-button').narrow=v}
+  set hass(h){
+    this.shadowRoot.querySelector('ha-menu-button').hass=h;
+    this.h=h;
+    const prev=this.source;
+    this.source=h.states[this.sourceId];
+    if(!this.source?.attributes.smart_ev_guard){
+      this.source=Object.values(h.states).find(x=>x.attributes.smart_ev_guard===true);
+      this.sourceId=this.source?.entity_id
+    }
+    const online=h.connected!==false;
+    if(prev!==this.source||online!==this.online){
+      this.online=online;
+      if(!online||!this.source)this.data=null;
+      this.next=0;this.update()
+    }
+  }
+  async update(){
+    if(!this.isConnected||document.hidden)return;
+    if(this.online&&this.source&&!this.busy&&!(Date.now()<this.next)){
+      this.busy=true;this.next=Date.now()+5000;
+      const source=this.source;
+      try{
+        const data=await this.h.callWS({type:'smart_ev_balancer/measurements'});
+        if(this.online&&this.isConnected&&this.source===source)this.data=data
+      }catch{this.data=null}
+      finally{this.busy=false}
+    }
+    if(this.isConnected&&!document.hidden)this.draw()
+  }
+  draw(){
+    const el=id=>this.shadowRoot.getElementById(id),put=(id,v)=>{if(el(id).textContent!==v)el(id).textContent=v};
+    const d=this.data,now=Date.now()/1000;
+    const live=this.online&&d&&now>=d.sample&&now-d.sample<12;
+    const status=live?this.source.state:'unavailable';
+    const label={off:'av',idle:'i beredskap',monitoring:'på',pending:'stoppar…',stale:'mätdata saknas',error:'kontrollera bilen',tibber_unavailable:'Tibber saknas'};
+    put('state','Säkringsvakt · '+(label[status]||'ej redo'));
+    el('state').className=['idle','monitoring'].includes(status)?'on':status==='off'?'':'warn';
+    put('event',this.source?.attributes.last_event||'');
+    const v=keys.map((k,i)=>{
+      const age=now-d?.times?.[k], value=d?.values?.[k];
+      const ok=live&&age>=0&&age<=limits[i]&&Number.isFinite(value);
+      put('age'+i,ok?Math.floor(age)+' s':'Saknas eller för gammal');
+      return ok?value:null;
+    });
+    const count=v.filter(Number.isFinite).length;
+    put('health',live?'HA Green · '+count+'/12 aktuella':'Mätdata saknas');
+    el('health').className=count===12?'':'warn';
+    put('stamp',live?'Avläst '+new Date(d.sample*1000).toLocaleTimeString('sv-SE'):'Väntar på mätdata');
+    put('car',v[10]==null?'Anslutning okänd':v[10]===0?(v[11]||v[7]>0?'Motstridiga värden':'Urkopplad'):v[11]===1&&v[7]>0?'Laddar':'Ansluten');
+    put('power',fmt(v[7],'kW'));
+    put('mean',meanCurrent(v.slice(3,6)));
+    put('ev','Laddbox · '+v.slice(3,6).map((a,i)=>'L'+(i+1)+' '+fmt(a)).join('  ·  '));
+    const grid=v.slice(0,3);
+    let partial=false,small=[];
+    this.shadowRoot.querySelectorAll('.track').forEach((bar,i)=>{
+      const a=grid[i],c=v[i+3],name='l'+(i+1);
+      put(name,fmt(a));el(name).className=a>=15.5?'hot':'';
+      const pair=splitPhase(a,c,d?.times?.[name]-d?.times?.['ev'+(i+1)],v[9]);
+      if(!pair&&a!=null)partial=true;
+      bar.classList.toggle('single',!pair);
+      const parts=pair||[a??0,0];
+      bar.title=pair?'Övrigt ≈ '+fmt(parts[0])+' · Laddbox '+fmt(c):'Endast nätström';
+      bar.setAttribute('aria-label',bar.title);
+      [...bar.children].forEach((seg,j)=>{
+        const pct=100*parts[j]/Math.max(16,a??0), width=bar.clientWidth*pct/100;
+        seg.style.width=pct+'%';
+        seg.textContent=width>=48?fmt(parts[j]):width>=26?fmt(parts[j]).replace(' A',''):'';
+        if(pair&&parts[j]>0&&width<26)small.push('L'+(i+1)+(j?' laddbox ':' övrigt ')+fmt(parts[j]));
+      });
+    });
+    put('note',(small.length?small.join(' · ')+'. ':'')+'Övrigt uppskattas som nätström minus laddbox. Fasordning antas.'+(partial?' Grått visar enbart nätström vid export, tidsskillnad eller osäkra värden.':''));
+    const peak=Math.max(...grid);
+    put('limiting',grid.every(Number.isFinite)?grid.map((a,i)=>a===peak?'L'+(i+1):null).filter(Boolean).join(' / ')+' · '+fmt(peak):'–');
+    put('margin',peak>16?'Över 16 A på L'+(grid.indexOf(peak)+1)+' · '+fmt(peak-16):grid.every(Number.isFinite)?'Nätmarginal till 16 A · '+fmt(16-peak):'Nätmarginal saknas');
+    [8,9,6].forEach((k,i)=>put('p'+i,fmt(v[k],'kW')));
+  }
+}
+const tag='smart-ev-live';
+if(!customElements.get(tag))customElements.define(tag,SmartEVLive);

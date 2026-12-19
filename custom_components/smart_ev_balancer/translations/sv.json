@@ -1,0 +1,74 @@
+{
+  "title": "Smart EV Balancer",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Smart EV Balancer",
+        "description": "För automatiska stopp krävs Better Tibber på samma HA-server. Välj mätare och laddbox för samma hem och bil. Över 16 A eller minst 15,5 A i 10 s begär stopp. Ingen återstart. Molnanrop kan dröja eller utebli. Ersätter inte elektriskt skydd. Vid omkonfiguration måste aktivering bekräftas igen.",
+        "data": {
+          "l1": "Nätström L1 (A)",
+          "l2": "Nätström L2 (A)",
+          "l3": "Nätström L3 (A)",
+          "power": "Laddboxens effekt (W eller kW)",
+          "connected": "Fordon anslutet",
+          "contactor": "Kontaktor sluten",
+          "vehicle": "Fordon i Better Tibber",
+          "mobile": "iPhone för larm",
+          "armed": "Aktivera automatiska stopp för 3 × 16 A, även efter omstart",
+          "ev1": "Laddbox L1 (A)",
+          "ev2": "Laddbox L2 (A)",
+          "ev3": "Laddbox L3 (A)",
+          "solar": "Solproduktion",
+          "grid_in": "Nätimport",
+          "grid_out": "Nätexport"
+        }
+      },
+      "reconfigure": {
+        "title": "Smart EV Balancer",
+        "description": "För automatiska stopp krävs Better Tibber på samma HA-server. Välj mätare och laddbox för samma hem och bil. Över 16 A eller minst 15,5 A i 10 s begär stopp. Ingen återstart. Molnanrop kan dröja eller utebli. Ersätter inte elektriskt skydd. Vid omkonfiguration måste aktivering bekräftas igen.",
+        "data": {
+          "l1": "Nätström L1 (A)",
+          "l2": "Nätström L2 (A)",
+          "l3": "Nätström L3 (A)",
+          "power": "Laddboxens effekt (W eller kW)",
+          "connected": "Fordon anslutet",
+          "contactor": "Kontaktor sluten",
+          "vehicle": "Fordon i Better Tibber",
+          "mobile": "iPhone för larm",
+          "armed": "Aktivera automatiska stopp för 3 × 16 A, även efter omstart",
+          "ev1": "Laddbox L1 (A)",
+          "ev2": "Laddbox L2 (A)",
+          "ev3": "Laddbox L3 (A)",
+          "solar": "Solproduktion",
+          "grid_in": "Nätimport",
+          "grid_out": "Nätexport"
+        }
+      }
+    },
+    "error": {
+      "duplicate": "Välj olika sensorer",
+      "changed": "Kontrollera valen",
+      "tibber": "Kräver en laddad Better Tibber-integration med exakt ett fordon. Välj fordonet eller avmarkera automatiska stopp."
+    },
+    "abort": {
+      "single_instance_allowed": "Redan installerad",
+      "reconfigure_successful": "Sparat"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "fuse_guard": {
+        "name": "Smart EV Balancer Säkringsvakt",
+        "state": {
+          "off": "Av",
+          "idle": "I beredskap",
+          "monitoring": "Övervakar laddning",
+          "pending": "Stopp begärt",
+          "error": "Kontrollera bilen",
+          "stale": "Mätdata saknas",
+          "tibber_unavailable": "Tibber otillgänglig"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "title": "Smart EV Balancer",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Smart EV Balancer",
+        "description": "Automatic stops require Better Tibber on the same HA instance. Select sensors for the same home and vehicle. Stops above 16 A or at 15.5 A for 10 s. No restart. Cloud requests can fail or arrive late. Does not replace electrical protection. Confirm activation again when reconfiguring.",
+        "data": {
+          "l1": "Grid L1 (A)",
+          "l2": "Grid L2 (A)",
+          "l3": "Grid L3 (A)",
+          "power": "Charger power (W or kW)",
+          "connected": "Vehicle connected",
+          "contactor": "Contactor closed",
+          "vehicle": "Better Tibber vehicle",
+          "mobile": "iPhone notifications",
+          "armed": "Enable automatic stops for 3 × 16 A, including after restart",
+          "ev1": "Charger L1 (A)",
+          "ev2": "Charger L2 (A)",
+          "ev3": "Charger L3 (A)",
+          "solar": "Solar",
+          "grid_in": "Grid import",
+          "grid_out": "Grid export"
+        }
+      },
+      "reconfigure": {
+        "title": "Smart EV Balancer",
+        "description": "Automatic stops require Better Tibber on the same HA instance. Select sensors for the same home and vehicle. Stops above 16 A or at 15.5 A for 10 s. No restart. Cloud requests can fail or arrive late. Does not replace electrical protection. Confirm activation again when reconfiguring.",
+        "data": {
+          "l1": "Grid L1 (A)",
+          "l2": "Grid L2 (A)",
+          "l3": "Grid L3 (A)",
+          "power": "Charger power (W or kW)",
+          "connected": "Vehicle connected",
+          "contactor": "Contactor closed",
+          "vehicle": "Better Tibber vehicle",
+          "mobile": "iPhone notifications",
+          "armed": "Enable automatic stops for 3 × 16 A, including after restart",
+          "ev1": "Charger L1 (A)",
+          "ev2": "Charger L2 (A)",
+          "ev3": "Charger L3 (A)",
+          "solar": "Solar",
+          "grid_in": "Grid import",
+          "grid_out": "Grid export"
+        }
+      }
+    },
+    "error": {
+      "duplicate": "Choose distinct sensors",
+      "changed": "Check selection",
+      "tibber": "One loaded Better Tibber entry with exactly one vehicle is required. Select the vehicle or disable automatic stops."
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured",
+      "reconfigure_successful": "Saved"
+    }
+  },
+  "entity": {
+    "sensor": {
+      "fuse_guard": {
+        "name": "Smart EV Balancer Fuse Guard",
+        "state": {
+          "off": "Off",
+          "idle": "Standby",
+          "monitoring": "Monitoring charging",
+          "pending": "Stop requested",
+          "error": "Check vehicle",
+          "stale": "Missing measurements",
+          "tibber_unavailable": "Tibber unavailable"
+        }
+      }
+    }
+  }
+}

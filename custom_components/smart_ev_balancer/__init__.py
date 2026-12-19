@@ -1,0 +1,38 @@
+"""Smart EV Balancer. Nothing runs without a configured entry."""
+DOMAIN = 'smart_ev_balancer'
+
+
+async def async_setup_entry(hass, entry):
+    from pathlib import Path
+    from homeassistant.components import panel_custom, websocket_api
+    from homeassistant.components.http import StaticPathConfig
+    url='/smart_ev_balancer_live/panel.js'
+    if DOMAIN not in hass.data:
+        await hass.http.async_register_static_paths([
+            StaticPathConfig(url,str(Path(__file__).with_name('panel.js')),False)])
+        from .sensor import measurements
+        websocket_api.async_register_command(hass,measurements)
+        hass.data[DOMAIN]=True
+    await hass.config_entries.async_forward_entry_setups(entry,['sensor'])
+    try:
+        await panel_custom.async_register_panel(hass,frontend_url_path='smart-ev-balancer',
+            webcomponent_name='smart-ev-live',sidebar_title='Lastbalansering',
+            sidebar_icon='mdi:shield-car',module_url=url+'?v=0.3.1',require_admin=True)
+    except Exception:
+        await hass.config_entries.async_unload_platforms(entry,['sensor'])
+        raise
+    return True
+
+
+async def async_unload_entry(hass,entry):
+    from homeassistant.components import frontend
+    if not await hass.config_entries.async_unload_platforms(entry,['sensor']):
+        return False
+    frontend.async_remove_panel(hass,'smart-ev-balancer')
+    return True
+
+
+async def async_remove_entry(hass,entry):
+    from homeassistant.helpers.storage import Store
+    from .sensor import store_key
+    await Store(hass,1,store_key(entry)).async_remove()

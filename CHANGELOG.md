@@ -1,5 +1,14 @@
 # Versionslogg
 
+## 0.3.4
+
+- Nytt skrivskyddat Lovelace-kort för nätström per fas, laddeffekt och säkringsvaktens status. Kortet installeras med integrationen, väljs i HA:s kortväljare och har visuell redigering för bland annat sensorval och visningsskala.
+- Vid nätexport visas fasstaplarna i grått och den totala exporten under dem. Stöd för både positiva och negativa värden från en separat exportsensor; saknad exportdata visas som okänd.
+- Panelen Lastbalansering följer Home Assistants ljusa och mörka tema. Kort, staplar, sensorhälsa och händelselogg byter färg direkt.
+- Säkringsvaktens logik, sensorval och gränsvärden är oförändrade.
+
+**Uppdatering:** Home Assistant 2026.12.0 eller senare. Uppdatera via HACS, starta om Home Assistant och ladda om webbläsaren. Ingen separat dashboardresurs behövs.
+
 ## 0.3.3
 
 - Säkringsvaktens statusbricka är nu också brytare. Aktivering kräver bekräftelse.

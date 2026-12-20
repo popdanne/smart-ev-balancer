@@ -40,6 +40,24 @@ async def run(folder):
     assert connection.send_result.call_args.args[1]['entities']['grid_in']=='sensor.grid_in'
     assert 'solar' not in connection.send_result.call_args.args[1]['entities']
     assert 'grid_in' not in sensor.packet(hass,cfg,time.time())['values']
+    card={'id':3,'type':'smart_ev_balancer/card','entities':{'l1':'sensor.l3','power':'sensor.grid_in'}}
+    sensor.card_data._ws_schema(card)
+    sensor.card_data(api,connection,card)
+    result=connection.send_result.call_args.args[1]
+    assert result['values']['power']==7.2 and result['entities']['l1']=='sensor.l3'
+    assert 'events' not in result and 'connected' not in result['entities']
+    limited=SimpleNamespace(user=SimpleNamespace(is_admin=False,permissions=SimpleNamespace(
+        check_entity=lambda entity,action:entity=='sensor.l3')),send_result=Mock())
+    sensor.card_data(api,limited,card)
+    result=limited.send_result.call_args.args[1]
+    assert set(result['values'])==set(result['times'])==set(result['entities'])=={'l1','l3'}
+    cfg['grid_out']='sensor.grid_out'
+    for value,unit,expected in ((-2400,'W',2.4),(2.4,'kW',2.4),(0,'W',0),('unavailable','W',None)):
+        state('grid_out',value,unit)
+        sensor.card_data(api,connection,card)
+        assert connection.send_result.call_args.args[1]['values'].get('grid_out')==expected
+        if isinstance(value,(int,float)) and value<0:
+            assert 'grid_out' not in sensor.packet(hass,cfg,time.time(),sensor.EXTRA)['values']
     from homeassistant.exceptions import Unauthorized
     guard_msg={'id':2,'type':'smart_ev_balancer/set_guard',
                'expected':False,'enabled':True,'confirmed':True}

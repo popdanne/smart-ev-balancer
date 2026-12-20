@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const ctx={HTMLElement:class{},customElements:{get(){},define(){ }},window:{}};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('custom_components/smart_ev_balancer/card.js','utf8'),ctx);
+const calc=(s)=>vm.runInContext(s,ctx);
+assert.equal(calc('grayMessage(["L1"],2.4)'),'Till nätet: 2,4 kW · Grått visar enbart nätström · L1');
+assert.match(calc('grayMessage(["L1"],null)'),/^Nätexport okänd/);
+assert.equal(calc('grayMessage([],0)'),'');
+assert.equal(calc('phase(11,8,0,2.4)'),null);
+assert.equal(calc('phase(11,8,0,null)'),null);
+assert.deepEqual([...calc('phase(11,8,0,0)')],[3,8]);
+const cfg=calc('BalancerCard.prototype.setConfig');
+const fake={el(){return {}},style:{setProperty(){}},sync(){},drawGuard(){}};
+cfg.call(fake,{l1:'sensor.legacy',sources:{l1:'sensor.chosen',grid_out:'sensor.export',guard:'sensor.status'}});
+assert.equal(fake.ids.l1,'sensor.chosen');assert.equal(fake.ids.grid_out,'sensor.export');assert.equal(fake.guardOverride,'sensor.status');
+cfg.call(fake,{l1:'sensor.legacy'});assert.equal(fake.ids.l1,'sensor.legacy');assert.equal(fake.guardOverride,null);
+console.log('Card: import, export, zero, unknown and visual-editor source overrides passed');

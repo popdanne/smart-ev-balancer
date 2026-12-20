@@ -22,9 +22,39 @@ Kräver Home Assistant 2026.12.0 eller senare. Säkringsvakten är avstängd fr�
 
 ## Panel och historik
 
+Panelen följer Home Assistants ljusa och mörka läge automatiskt. Du kan byta tema utan att ladda om sidan.
+
 Sensorhälsan räknar valda sensorer med aktuella värden. Sex obligatoriska sensorer ger som bäst 6/6 och alla valda ger 12/12. Öppna listan för rapportålder och klicka på en vald sensor för HA:s entitetsdialog. Historik beror på vad Recorder sparar.
 
 Händelseloggen sparar upp till 50 händelser lokalt och tas bort med integrationen. Loggen sparas med fem sekunders fördröjning. Vid oväntat avbrott kan de senaste raderna saknas. Spärren för obekräftade stopp sparas och kontrolleras separat före stoppförsöket.
+
+## Lovelace-kort
+
+Efter omstart, ladda om webbläsaren. Välj Redigera dashboard → Lägg till kort → Smart EV Balancer. Kortet registreras av integrationen; lägg inte till card.js som en separat resurs. Under **Egna sensorer** kan du välja andra entiteter i den visuella redigeraren. Med enbart första raden nedan används integrationens valda sensorer och skalan 16 A. Övriga rader är valfria exempel. Byt ut entitets-ID:n mot dina egna.
+
+```yaml
+type: custom:smart-ev-balancer-card
+title: Nätström per fas
+fuse_amps: 20
+warning_amps: 19.5
+sources:
+  l1: sensor.nat_l1
+  l2: sensor.nat_l2
+  l3: sensor.nat_l3
+  ev1: sensor.laddbox_l1
+  ev2: sensor.laddbox_l2
+  ev3: sensor.laddbox_l3
+  power: sensor.laddeffekt
+  grid_out: sensor.natexport
+  guard: sensor.smart_ev_balancer_fuse_guard
+show_guard: true
+show_charging: true
+show_legend: true
+```
+
+**Endast visning.** Skalan och sensorerna i kortet ändrar inte vaktens källor eller gränser (16 A och 15,5 A). Förvarningen i diagrammet ligger normalt 0,5 A under vald säkringsstorlek. Använd A för fasströmmarna och W eller kW för effekt. Övrig nettolast uppskattas som nätström minus laddström på samma fas. Välj rätt fasordning. Grått visar enbart nätström vid export, okänd export, orimlig uppdelning eller osynkade mätningar. Vid export visas också total effekt till nätet. Använd en separat exportsensor (positiva eller negativa värden), inte en kombinerad sensor för import och export. Total export avslöjar inte riktningen per fas. Klick på en fas, laddeffekten eller vaktstatusen öppnar entiteten i HA.
+
+Synliga kort med samma sensorval delar en avläsning var femte sekund per webbläsarflik. Kortet kräver Smart EV Balancer i samma HA och läsrätt till respektive entitet.
 
 ## Reglage i Lastbalansering
 
@@ -42,7 +72,7 @@ Använd GitHub Releases med versionsnummer som matchar manifestet. Uppdatera via
 
 ## Teststatus
 
-Lokala tester med syntetiska sensorvärden. Ingen verklig installation på Green validerad. Kör python3 -m unittest discover -s tests och i en HA-miljö python -m tests.ha_smoke. Före stabil utgivning krävs kontroll av HACS-installation, panel, notifieringar och ett övervakat stopp med säkra testförhållanden. Skapa ingen fysisk överlast.
+0.3.4 har verifierats i ett isolerat HA-labb med simulerade värden och en historisk exporttimme från HA Green. Kör `python3 -m unittest discover -s tests`, `python -m tests.ha_smoke` i en HA-miljö samt `node tests/panel.cjs` och `node tests/card.cjs`. Versionen har inte installerats på Green och inget fysiskt laddstopp har provats med den. Före stabil utgivning krävs kontroll av HACS-installation, panel, notifieringar och ett övervakat stopp med säkra testförhållanden. Skapa ingen fysisk överlast.
 
 ## Säkringsvakten i andra dashboards
 

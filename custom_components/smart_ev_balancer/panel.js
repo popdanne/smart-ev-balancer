@@ -29,42 +29,43 @@ class SmartEVLive extends HTMLElement {
     super();
     this.attachShadow({mode:'open'}).innerHTML=`
 <style>
-:host{display:block;height:100%;overflow:auto;background:#f3f6f7;color:#13393a;font:16px/1.5 system-ui}
+:host([data-dark]){color-scheme:dark}
+:host{color-scheme:light;display:block;height:100%;overflow:auto;background:var(--primary-background-color,light-dark(#f3f6f7,#11191a));color:var(--primary-text-color,light-dark(#13393a,#eef6f5));font:16px/1.5 system-ui}
 main{max-width:900px;margin:auto;padding:16px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 header{position:relative;justify-content:flex-start}header b{margin-right:auto}
-section{margin:14px 0;background:white;border:1px solid #dfe6e7;border-radius:20px;padding:20px}
+section{margin:14px 0;background:var(--card-background-color,light-dark(white,#202829));border:1px solid var(--divider-color,light-dark(#dfe6e7,#394849));border-radius:20px;padding:20px}
 .hero{background:#103d40;color:white}.hero strong{display:block;font-size:clamp(34px,6vw,58px);color:#99f2cd}
 small{font-size:14px}h2{font-size:18px;margin:0 0 12px}summary{cursor:pointer}
-.track{height:28px;display:flex;border-radius:6px;background:linear-gradient(to right,#e9eeee 96.875%,#ffe4bf 96.875%);margin:5px 0 14px;overflow:hidden}
-.track span{background:#104747;color:white;text-align:center;line-height:28px;white-space:nowrap;overflow:hidden;font-size:13px;font-weight:650;flex:none}
+.track{height:28px;display:flex;border-radius:6px;background:linear-gradient(to right,light-dark(#e9eeee,#394546) 96.875%,light-dark(#ffe4bf,#906639) 96.875%);margin:5px 0 14px;overflow:hidden}
+.track span{background:light-dark(#104747,#215d61);color:white;text-align:center;line-height:28px;white-space:nowrap;overflow:hidden;font-size:13px;font-weight:650;flex:none}
 
-#guardToggle,#sourceHealth summary{font:600 14px/20px system-ui;display:flex;align-items:center;gap:8px;list-style:none;padding:5px 11px;background:white;color:#13393a;border:1px solid #d5dfe0;border-radius:20px;cursor:pointer}
+#guardToggle,#sourceHealth summary{font:600 14px/20px system-ui;display:flex;align-items:center;gap:8px;list-style:none;padding:5px 11px;background:var(--card-background-color,light-dark(white,#202829));color:var(--primary-text-color,light-dark(#13393a,#eef6f5));border:1px solid var(--divider-color,light-dark(#dfe6e7,#394849));border-radius:20px;cursor:pointer}
 #guardToggle:disabled{opacity:.6;cursor:default}
-#guardToggle.on{background:#d6f6e8;color:#07563e;border-color:#a1dbc3}
-#guardToggle.warn{background:#ffead1;color:#853609}
-#guardFeedback:empty{display:none}#guardFeedback,.hot{color:#a03915}
+#guardToggle.on{background:light-dark(#d6f6e8,#123e32);color:light-dark(#07563e,#a1f4cd);border-color:light-dark(#a1dbc3,#337b61)}
+#guardToggle.warn{background:light-dark(#ffead1,#542e16);color:light-dark(#853609,#ffce98)}
+#guardFeedback:empty{display:none}#guardFeedback,.hot{color:light-dark(#a03915,#ffad86)}
 #sourceHealth summary::-webkit-details-marker{display:none}
 #sourceHealth summary:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);opacity:.7}
 #sourceHealth[open] summary:after{transform:translateY(2px) rotate(225deg)}
-.health-dot{width:9px;height:9px;border-radius:50%;background:#c64e4e}
-#sourceHealth.ok .health-dot{background:#229b65}
-.health-list{position:absolute;z-index:20;right:0;top:calc(100% + 6px);width:min(360px,100%);box-sizing:border-box;max-height:min(65vh,560px);overflow:auto;overscroll-behavior:contain;padding:5px 14px;border:1px solid #dae4e4;border-radius:14px;background:white;box-shadow:0 8px 26px #1233}
-.health-list .row{font-size:14px;padding:7px 0;border-bottom:1px solid #edf1f1}
-.health-list .row:last-child{border:0}.health-list span{color:#137358;font-variant-numeric:tabular-nums}.health-list .warn{color:#ac3815;font-weight:600}
+.health-dot{width:9px;height:9px;border-radius:50%;background:light-dark(#c64e4e,#ff857e)}
+#sourceHealth.ok .health-dot{background:light-dark(#229b65,#57d99e)}
+.health-list{position:absolute;z-index:20;right:0;top:calc(100% + 6px);width:min(360px,100%);box-sizing:border-box;max-height:min(65vh,560px);overflow:auto;overscroll-behavior:contain;padding:5px 14px;border:1px solid var(--divider-color,light-dark(#dfe6e7,#394849));border-radius:14px;background:var(--card-background-color,light-dark(white,#202829));box-shadow:0 8px 26px light-dark(#1233,#0008)}
+.health-list .row{font-size:14px;padding:7px 0;border-bottom:1px solid var(--divider-color,light-dark(#dfe6e7,#394849))}
+.health-list .row:last-child{border:0}.health-list span{color:light-dark(#137358,#80e5bb);font-variant-numeric:tabular-nums}.health-list .warn{color:light-dark(#ac3815,#ffab92);font-weight:600}
 .info,#guardFeedback,#events{font-size:14px}
 #events{max-height:210px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
-.entry{display:grid;grid-template-columns:9px 1fr auto;align-items:baseline;gap:3px 10px;padding:12px 0;border-top:1px solid #e6eeee}
+.entry{display:grid;grid-template-columns:9px 1fr auto;align-items:baseline;gap:3px 10px;padding:12px 0;border-top:1px solid var(--divider-color,light-dark(#dfe6e7,#394849))}
 .entry:before{content:'';width:8px;height:8px;background:#699092;border-radius:50%}
-.entry.ok:before{background:#19845c}.entry.warn:before{background:#d78012}.entry.error:before{background:#bd4033}
-.entry.error b{color:#ac3815}.entry small{grid-column:2/-1;color:#455f60}.entry time{font-size:12px;font-variant-numeric:tabular-nums}
+.entry.ok:before{background:light-dark(#19845c,#60dca4)}.entry.warn:before{background:#d78012}.entry.error:before{background:light-dark(#bd4033,#ff857e)}
+.entry.error b{color:light-dark(#ac3815,#ffab92)}.entry small{grid-column:2/-1;color:var(--secondary-text-color,light-dark(#455f60,#becdcc))}.entry time{font-size:12px;font-variant-numeric:tabular-nums}
 @media(max-width:540px){header b{flex:1 0 70%}#sourceHealth{margin-left:auto}.entry time{grid-column:2/-1}.entry{grid-template-columns:8px 1fr}}
-.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}.legend b:before{content:'';display:inline-block;width:10px;height:10px;background:#104747;margin-right:6px;border-radius:3px}.legend b+b:before{background:#137e5f}
-.track span+span{background:#137e5f}.single span{background:#687579}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}.legend b:before{content:'';display:inline-block;width:10px;height:10px;background:light-dark(#104747,#215d61);margin-right:6px;border-radius:3px}.legend b+b:before{background:light-dark(#137e5f,#0a805b)}
+.track span+span{background:light-dark(#137e5f,#0a805b)}.single span{background:#687579}
 button.history{background:transparent;color:inherit;font:inherit;border:0;text-align:left;padding:0}
 button.history:not(:disabled){cursor:pointer}
 button.history:not(:disabled):hover,button.history:focus-visible{text-decoration:underline;text-underline-offset:3px}
 .metrics button{min-height:44px}
-.health-list button.history{display:flex;width:100%;font-size:14px;padding:7px 0;border-bottom:1px solid #edf1f1}
+.health-list button.history{display:flex;width:100%;font-size:14px;padding:7px 0;border-bottom:1px solid var(--divider-color,light-dark(#dfe6e7,#394849))}
 </style><main><header><ha-menu-button></ha-menu-button><b>Smart EV Balancer</b><button type="button" id="guardToggle" aria-pressed="false" disabled>Säkringsvakt –</button>
 <details id="sourceHealth"><summary id="health"><span class="health-dot" aria-hidden="true"></span><span id="healthCount" aria-live="polite">–/12</span></summary>
 <div class="health-list">${names.map((n,i)=>`<button disabled type="button" class="history row" data-key="${keys[i]}">${n}<span id="age${i}"></span></button>`).join('')}</div></details></header>
@@ -103,6 +104,11 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
   }
   set narrow(v){this.shadowRoot.querySelector('ha-menu-button').narrow=v}
   set hass(h){
+    const dark=!!h.themes?.darkMode;
+    if(this.dark!==dark){
+      this.dark=dark;
+      this.toggleAttribute('data-dark',dark);
+    }
     this.shadowRoot.querySelector('ha-menu-button').hass=h;
     this.h=h;
     const prev=this.source;

@@ -9,9 +9,11 @@ except ImportError:
 from datetime import timedelta
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.helpers.event import async_track_state_change_event,async_track_time_interval
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers import config_validation as cv
 from . import DOMAIN,transport
 from .guard import Guard
 from .watch_alert import Alerts
@@ -20,7 +22,7 @@ KEYS=('l1','l2','l3','power','connected','contactor')
 EXTRA=('ev1','ev2','ev3','solar','grid_in','grid_out')
 
 
-def packet(hass,config,now,keys=KEYS):
+def packet(hass,config,now,keys=KEYS,*,signed_card_export=False):
     values,times={},{}
     for k in keys:
         if not config.get(k):
@@ -40,7 +42,11 @@ def packet(hass,config,now,keys=KEYS):
                 v=float(state.state)
             except (TypeError,ValueError):
                 continue
-            if not math.isfinite(v) or v<0:
+            if not math.isfinite(v):
+                continue
+            if signed_card_export and k=='grid_out':
+                v=abs(v)
+            elif v<0:
                 continue
             if unit=='W':
                 v/=1000
@@ -64,6 +70,25 @@ def measurements(hass,connection,msg):
     if events and msg.get('since')!=events[0]['id']:
         result['events']=list(events)
     connection.send_result(msg['id'],result)
+
+
+CARD_KEYS=('l1','l2','l3','ev1','ev2','ev3','grid_out','power')
+
+
+@websocket_api.websocket_command({'type':DOMAIN+'/card',
+    vol.Optional('entities'):{vol.Optional(k):cv.entity_id for k in CARD_KEYS}})
+@callback
+def card_data(hass,connection,msg):
+    # Only the selected, readable sensors. Never send guard events or configuration.
+    entries=hass.config_entries.async_entries(DOMAIN)
+    if len(entries)!=1 or entries[0].state.value!='loaded':
+        connection.send_error(msg['id'],'not_loaded','Integration unloaded')
+        return
+    config={**entries[0].data,**msg.get('entities',{})}
+    user=connection.user
+    ids={k:config[k] for k in CARD_KEYS
+         if (config.get(k) or '').startswith('sensor.') and (user.is_admin or user.permissions.check_entity(config[k],POLICY_READ))}
+    connection.send_result(msg['id'],dict(packet(hass,ids,time.time(),ids,signed_card_export=True),entities=ids))
 
 
 async def apply_guard(hass, config_entry, *, expected, enabled, confirmed):

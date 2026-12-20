@@ -7,6 +7,7 @@ const document={hidden:false,
   createElement(){return {append(...children){this.children=children}}}};
 const nodes={},historyButtons=['grid_in','grid_out','solar'].map(key=>({dataset:{key}}));
 class Element {
+  toggleAttribute(key,value){this[key]=value}
   attachShadow(){
     this.isConnected=true;
     return this.shadowRoot={
@@ -85,6 +86,11 @@ async function run(){
   panel.draw();
   assert.equal(nodes.healthCount.textContent,'11/12');
   assert.equal(nodes.sourceHealth.className,'warn');
+  assert.equal(panel['data-dark'],false);
+  panel.hass={...h,themes:{darkMode:true}};
+  assert.equal(panel['data-dark'],true);
+  panel.hass={...h,themes:{darkMode:false}};
+  assert.equal(panel['data-dark'],false);
   for(let i=0;i<10000;i++)panel.hass=h;
   assert.equal(requests,1);
   now+=5000;

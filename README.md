@@ -1,4 +1,10 @@
-# Smart EV Balancer 0.3.3
+# Smart EV Balancer
+
+[![Senaste version](https://img.shields.io/github/v/release/popdanne/smart-ev-balancer?label=Senaste%20version&color=137e5f)](https://github.com/popdanne/smart-ev-balancer/releases/latest)
+
+[Läs senaste versionsanteckningarna](https://github.com/popdanne/smart-ev-balancer/releases/latest) · [Alla versioner](https://github.com/popdanne/smart-ev-balancer/releases)
+
+Brickan visar senast publicerade version. I HACS ser du vilken version du har installerat.
 
 ![Smart EV Balancer: hus, sköld och elbil](custom_components/smart_ev_balancer/brand/icon.png)
 

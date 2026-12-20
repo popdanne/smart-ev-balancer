@@ -45,6 +45,7 @@ async def run(folder):
     sensor.card_data(api,connection,card)
     result=connection.send_result.call_args.args[1]
     assert result['values']['power']==7.2 and result['entities']['l1']=='sensor.l3'
+    assert result['values']['grid_in']==7.2 and result['entities']['grid_in']=='sensor.grid_in'
     assert 'events' not in result and 'connected' not in result['entities']
     limited=SimpleNamespace(user=SimpleNamespace(is_admin=False,permissions=SimpleNamespace(
         check_entity=lambda entity,action:entity=='sensor.l3')),send_result=Mock())

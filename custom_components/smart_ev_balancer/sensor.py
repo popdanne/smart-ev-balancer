@@ -72,7 +72,7 @@ def measurements(hass,connection,msg):
     connection.send_result(msg['id'],result)
 
 
-CARD_KEYS=('l1','l2','l3','ev1','ev2','ev3','grid_out','power')
+CARD_KEYS=('l1','l2','l3','ev1','ev2','ev3','grid_in','grid_out','power')
 
 
 @websocket_api.websocket_command({'type':DOMAIN+'/card',

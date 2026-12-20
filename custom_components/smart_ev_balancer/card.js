@@ -35,6 +35,7 @@ function subscribe(hass,entities,listener){
 const fmt=new Intl.NumberFormat('sv-SE',{maximumFractionDigits:1});
 const amp=v=>Number.isFinite(v)?fmt.format(v)+' A':'–';
 const kw=v=>v.toLocaleString('sv-SE',{maximumFractionDigits:2})+' kW';
+const gridImport=(imported,exported)=>exported===0&&Number.isFinite(imported)&&imported>=0?kw(imported):'–';
 const states={off:'Av',idle:'I beredskap',monitoring:'Övervakar',pending:'Stopp begärt',
   error:'Kontrollera bilen',stale:'Mätdata saknas',tibber_unavailable:'Tibber saknas'};
 function phase(g,c,skew,exported){
@@ -46,9 +47,9 @@ function grayMessage(notes,exported){
   if(exported==null)return 'Nätexport okänd'+(gray?' · '+gray:'');
   return gray;
 }
-const sensors={l1:'Nät L1',l2:'Nät L2',l3:'Nät L3',ev1:'Laddbox L1',ev2:'Laddbox L2',ev3:'Laddbox L3',power:'Laddeffekt',grid_out:'Nätexport'};
+const sensors={l1:'Nät L1',l2:'Nät L2',l3:'Nät L3',ev1:'Laddbox L1',ev2:'Laddbox L2',ev3:'Laddbox L3',power:'Laddeffekt',grid_in:'Nätimport',grid_out:'Nätexport'};
 const fields=[['show_guard','Visa säkringsvakt'],['show_charging','Visa laddeffekt och medelström'],
-  ['show_legend','Visa färgförklaring']];
+  ['show_legend','Visa färgförklaring'],['show_grid_import','Visa nätförbrukning']];
 class BalancerCard extends HTMLElement{
   static getStubConfig(){return Object.fromEntries(fields.map(([k])=>[k,true]))}
   static getConfigForm(){
@@ -68,7 +69,7 @@ class BalancerCard extends HTMLElement{
         ...fields.map(([name,label])=>({name,label,selector:{boolean:{}}})),
         {name:'sources',type:'expandable',label:'Egna sensorer (valfritt)',icon:'mdi:access-point',
           schema:Object.entries({...sensors,guard:'Säkringsvakt'}).map(([name,label])=>({
-            name,label:label+(name==='guard'?'':name==='power'||name==='grid_out'?' (W eller kW)':' (A)'),
+            name,label:label+(name==='guard'?'':['power','grid_in','grid_out'].includes(name)?' (W eller kW)':' (A)'),
             selector:{entity:{domain:'sensor'}}
           }))}
       ]
@@ -95,12 +96,12 @@ class BalancerCard extends HTMLElement{
     .legend b:before{content:'';display:inline-block;background:var(--house);height:9px;width:9px;border-radius:2px;margin-right:5px}.legend b+b:before{background:var(--ev)}
     footer{margin-top:12px;border-top:1px solid var(--divider-color);padding-top:10px}
     #guard{display:flex;align-items:center;gap:8px;border:1px solid var(--divider-color);border-radius:14px;padding:5px 10px;font-size:12px}
-    ha-icon{color:var(--primary-color)}.hot,.hot ha-icon{color:var(--hot)}#power{font-weight:600}
+    ha-icon{color:var(--primary-color)}.hot,.hot ha-icon{color:var(--hot)}.readings{display:grid;gap:2px}.readings button{font-weight:600}
     </style><ha-card><header><h2></h2><small>3 × 16 A · Förvarning 15,5 A</small></header><small id="scale"></small>
     ${[1,2,3].map(i=>`<button class="phase"><span class="line"><b>L${i}</b><span>–</span></span><span class="track"><span><b></b></span><span><b></b></span></span></button>`).join('')}
     <div class="legend"><b>Övrig nettolast</b><b>Laddbox</b></div>
     <small id="note"></small>
-    <footer><button id="power"></button><button id="guard"><ha-icon icon="mdi:shield-car"></ha-icon><span><b>Säkringsvakt</b><br><span id="status"></span></span></button></footer></ha-card>`;
+    <footer><div class="readings"><button id="grid-import"></button><button id="power"></button></div><button id="guard"><ha-icon icon="mdi:shield-car"></ha-icon><span><b>Säkringsvakt</b><br><span id="status"></span></span></button></footer></ha-card>`;
     this.el=q=>root.querySelector(q);
     this.bars=[...root.querySelectorAll('.phase')];
     root.addEventListener('click',e=>{
@@ -128,7 +129,7 @@ class BalancerCard extends HTMLElement{
     this.ids=ids;
     this.guardOverride=sources.guard||null;
     this.guardId=this.guardOverride;
-    this.cfg={...BalancerCard.getStubConfig(),...config,fuse,warning};
+    this.cfg={...BalancerCard.getStubConfig(),show_grid_import:false,...config,fuse,warning};
     this.el('header small').textContent='3 × '+amp(fuse)+' · Förvarning '+amp(warning);
     this.el('#scale').textContent=fuse===16&&warning===15.5?'':'Endast visningsskala. Smart EV Balancers vakt använder 16 A och 15,5 A.';
     this.style.setProperty('--warning-start',100*warning/fuse+'%');
@@ -137,9 +138,10 @@ class BalancerCard extends HTMLElement{
     this.el('h2').textContent=this.cfg.title||'Nätström per fas';
     this.el('.legend').hidden=!this.cfg.show_legend;
     this.el('#guard').hidden=!this.cfg.show_guard;
+    this.el('#grid-import').hidden=!this.cfg.show_grid_import;
     this.el('#power').hidden=!this.cfg.show_charging;
-    this.el('#power').hidden=!this.cfg.show_charging;
-    this.el('footer').hidden=!this.cfg.show_guard&&!this.cfg.show_charging;
+    this.el('.readings').hidden=!this.cfg.show_grid_import&&!this.cfg.show_charging;
+    this.el('footer').hidden=!this.cfg.show_guard&&!this.cfg.show_charging&&!this.cfg.show_grid_import;
     if(this.data)this.draw();
   }
   connectedCallback(){this.observer.observe(this);this.draw()}
@@ -198,6 +200,9 @@ class BalancerCard extends HTMLElement{
       });
     });
     this.el('#note').textContent=!d?'Mätdata saknas':grayMessage(notes,exported);
+    const grid=this.el('#grid-import');
+    this.bind(grid,d?.entities.grid_in);
+    grid.textContent='Nätförbrukning · '+gridImport(read('grid_in',20),exported);
     const power=read('power',35),button=this.el('#power');
     this.bind(button,d?.entities.power);
     const mean=Number.isFinite(power)&&currents.every(Number.isFinite)?' ('+Math.round(currents.reduce((a,b)=>a+b)/3)+' A)':'';

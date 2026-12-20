@@ -3,7 +3,7 @@ import asyncio
 
 DOMAIN = 'smart_ev_balancer'
 CARD='/smart_ev_balancer_live/card.js'
-MODULE=CARD+'?v=0.3.4-compact1'
+MODULE=CARD+'?v=0.3.5'
 
 
 async def async_setup_entry(hass, entry):
@@ -24,7 +24,7 @@ async def async_setup_entry(hass, entry):
     try:
         await panel_custom.async_register_panel(hass,frontend_url_path='smart-ev-balancer',
             webcomponent_name='smart-ev-live',sidebar_title='Lastbalansering',
-            sidebar_icon='mdi:shield-car',module_url=url+'?v=0.3.4',require_admin=True)
+            sidebar_icon='mdi:shield-car',module_url=url+'?v=0.3.5',require_admin=True)
         frontend.add_extra_js_url(hass,MODULE)
     except Exception:
         await hass.config_entries.async_unload_platforms(entry,['sensor'])

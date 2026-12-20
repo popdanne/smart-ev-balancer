@@ -1,5 +1,13 @@
 # Versionslogg
 
+## 0.3.5
+
+- Ny valfri rad **Nätförbrukning** ovanför **Laddbox** i Lovelace-kortet. Den visar importerad effekt i kW, eller ett streck vid nätexport eller saknad mätdata.
+- **Visa nätförbrukning** finns i kortets grafiska redigerare och påverkar bara den raden. På befintliga kort behöver du slå på den. Nya kort har visningen på som standard.
+- Kortet använder integrationens befintliga nätimportsensor. Ingen ändring av säkringsvakten eller laddstyrningen.
+
+**Uppdatering:** Home Assistant 2026.12.0 eller senare. Uppdatera via HACS, starta om Home Assistant och ladda om webbläsaren.
+
 ## 0.3.4
 
 - Nytt skrivskyddat Lovelace-kort för nätström per fas, laddeffekt och säkringsvaktens status. Kortet installeras med integrationen, väljs i HA:s kortväljare och har visuell redigering för bland annat sensorval och visningsskala.

@@ -2,6 +2,10 @@
 import asyncio
 import math
 import time
+try:
+    import probatio as vol
+except ImportError:
+    import voluptuous as vol
 from datetime import timedelta
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
@@ -54,6 +58,45 @@ def measurements(hass,connection,msg):
         connection.send_error(msg['id'],'not_loaded','Integration unloaded')
         return
     connection.send_result(msg['id'],packet(hass,entries[0].data,time.time(),KEYS+EXTRA))
+
+
+async def apply_guard(hass, config_entry, *, expected, enabled, confirmed):
+    if config_entry.data['armed'] != expected:
+        return 'changed'
+    if enabled == expected:
+        return None
+    if enabled:
+        if not confirmed:
+            return 'confirm_required'
+        try:
+            transport.match(hass, config_entry.data)
+        except (ImportError, AttributeError, ValueError, RuntimeError, KeyError):
+            return 'tibber_unavailable'
+    hass.config_entries.async_update_entry(
+        config_entry, data=dict(config_entry.data, armed=enabled))
+    if not await hass.config_entries.async_reload(config_entry.entry_id):
+        return 'reload_failed'
+    return None
+
+
+@websocket_api.websocket_command({
+    'type': DOMAIN+'/set_guard', vol.Required('expected'): bool,
+    vol.Required('enabled'): bool, vol.Required('confirmed'): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def set_guard(hass, connection, msg):
+    async with hass.data[DOMAIN]:
+        entries=hass.config_entries.async_entries(DOMAIN)
+        if len(entries)!=1 or entries[0].state.value!='loaded':
+            connection.send_error(msg['id'],'not_loaded','Integration unloaded')
+            return
+        error=await apply_guard(hass,entries[0],expected=msg['expected'],
+                               enabled=msg['enabled'],confirmed=msg['confirmed'])
+        if error:
+            connection.send_error(msg['id'],error,'Guard state could not be confirmed')
+        else:
+            connection.send_result(msg['id'],{'armed':msg['enabled']})
 
 
 def store_key(entry):
@@ -118,7 +161,7 @@ class Monitor(SensorEntity):
 
     @callback
     def check(self,*_):
-        if not self.running or self.failed or self.pending:
+        if not self.running or not self.entry.data.get('armed') or self.failed or self.pending:
             return
         now=time.time()
         p=packet(self.hass,self.cfg,now)
@@ -151,7 +194,7 @@ class Monitor(SensorEntity):
 
     def valid(self):
         now=time.time()
-        return self.running and self.guard.evaluate(packet(self.hass,self.cfg,now),now)[0]=='trip'
+        return self.running and self.entry.data.get('armed') and self.guard.evaluate(packet(self.hass,self.cfg,now),now)[0]=='trip'
 
     async def request(self):
         await self.store.async_save({'unconfirmed':True})

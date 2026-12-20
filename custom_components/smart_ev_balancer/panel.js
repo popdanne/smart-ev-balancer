@@ -2,9 +2,23 @@ const names=['Nät L1','Nät L2','Nät L3','Laddbox L1','Laddbox L2','Laddbox L3
 const keys=['l1','l2','l3','ev1','ev2','ev3','solar','power','grid_in','grid_out','connected','contactor'];
 const limits=[15,15,15,35,35,35,360,35,20,20,35,35];
 const fmt=(n,u='A')=>Number.isFinite(n)?n.toLocaleString('sv-SE',{maximumFractionDigits:u==='A'?1:2})+' '+u:'–';
-function splitPhase(g,c,skew,exported){
-  if(!Number.isFinite(g)||!Number.isFinite(c)||c>g||Math.abs(skew)>15||!Number.isFinite(skew)||exported!==0)return null;
-  return [g-c,c];
+function phaseBreakdown(g,c,skew,exported){
+  if(!Number.isFinite(g))return {reason:'nätströmmen saknas eller är för gammal'};
+  if(!Number.isFinite(exported))return {reason:'nätexport är okänd'};
+  if(exported!==0)return {reason:'el matas ut på nätet'};
+  if(!Number.isFinite(c))return {reason:'laddboxens fasvärde saknas eller är för gammalt'};
+  if(!Number.isFinite(skew))return {reason:'mättider saknas'};
+  if(Math.abs(skew)>15)return {reason:'mättiderna skiljer mer än 15 s'};
+  if(c>g)return {reason:'laddboxens fasvärde är högre än nätets'};
+  return {pair:[g-c,c]};
+}
+function grayNote(reasons){
+  const groups=new Map();
+  reasons.forEach(([phase,reason])=>{
+    if(!groups.has(reason))groups.set(reason,[]);
+    groups.get(reason).push(phase);
+  });
+  return groups.size?'Grått = bara nätström. '+[...groups].map(([reason,phases])=>phases.join(', ')+': '+reason).join('; ')+'.':'';
 }
 function meanCurrent(amps){
   if(amps.length!==3||!amps.every(Number.isFinite))return '';
@@ -24,11 +38,14 @@ small{font-size:14px}h2{font-size:18px;margin:0 0 12px}summary{cursor:pointer}
 .track{height:28px;display:flex;border-radius:6px;background:linear-gradient(to right,#e9eeee 96.875%,#ffe4bf 96.875%);margin:5px 0 14px;overflow:hidden}
 .track span{background:#104747;color:white;text-align:center;line-height:28px;white-space:nowrap;overflow:hidden;font-size:13px;font-weight:650;flex:none}
 
+header button{font:inherit;font-size:14px;font-weight:650;border:1px solid #769092;border-radius:20px;padding:5px 13px;background:white;color:#13393a;cursor:pointer}header button:disabled{opacity:.55;cursor:default}
+#guardFeedback:empty{display:none}#guardFeedback{font-size:14px;color:#a03915;margin-top:8px}
 #state.on{background:#c8f5e1;color:#07563e}#state.warn,.hot,.warn{color:#a03915}#state.warn{background:#ffe5cb}
 #event:empty{display:none}#event{margin-top:8px}#event,.info{font-size:14px}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}.legend b:before{content:'';display:inline-block;width:10px;height:10px;background:#104747;margin-right:6px;border-radius:3px}.legend b+b:before{background:#137e5f}
 .track span+span{background:#137e5f}.single span{background:#687579}
-</style><main><header><ha-menu-button></ha-menu-button><b>Smart EV Balancer</b><span id="state" role="status"></span></header>
+</style><main><header><ha-menu-button></ha-menu-button><b>Smart EV Balancer</b><span id="state" role="status"></span><button type="button" id="guardToggle" disabled>Säkringsvakt –</button></header>
+<div id="guardFeedback" role="status"></div>
 <div id="event"></div>
 <section class="hero"><div class="row"><b id="car"></b><small id="stamp"></small></div><strong><span id="power"></span><span id="mean" title="Medelström för laddboxens tre faser" style="font-size:.72em;white-space:nowrap"></span></strong><div id="ev"></div></section>
 <section><div class="row"><h2>Nätström per fas</h2><small>3 × 16 A · Förvarning 15,5 A</small></div>
@@ -38,6 +55,7 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
 <details><summary id="health"></summary>${names.map((n,i)=>`<div class="row">${n}<span id="age${i}"></span></div>`).join('')}</details>
 
 <div class="info">Begränsande fas · <b id="limiting"></b><br>Stopp via Tibber vid minst 15,5 A i 10 s eller direkt över 16 A. Molnanrop kan dröja eller utebli. Ingen automatisk återstart.</div></main>`;
+    this.shadowRoot.getElementById('guardToggle').onclick=()=>this.toggleGuard();
   }
   connectedCallback(){
     this.visible=()=>{if(!document.hidden){this.next=0;this.update()}};
@@ -67,6 +85,23 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
       this.next=0;this.update()
     }
   }
+  async toggleGuard(){
+    const armed=this.source?.attributes.armed;
+    if(!this.online||this.guardBusy||typeof armed!=='boolean'||this.source.state==='unavailable')return;
+    if(!armed&&!confirm('Aktivera säkringsvakten? Den kan begära laddstopp via Tibber, även efter omstart. Den återstartar inte laddningen och ersätter inte säkringsskyddet.'))return;
+    const feedback=this.shadowRoot.getElementById('guardFeedback');
+    feedback.textContent='';
+    this.guardBusy=true;this.draw();
+    try{
+      await this.h.callWS({type:'smart_ev_balancer/set_guard',expected:armed,enabled:!armed,confirmed:!armed});
+    }catch(e){
+      feedback.textContent=({changed:'Statusen ändrades. Läs av läget igen.',
+        tibber_unavailable:'Kontrollera att rätt bil fortfarande är vald i Better Tibber.',
+        reload_failed:'Inställningen sparades, men integrationen laddades inte om. Kontrollera status.'})[e?.code]||'Ändringen kunde inte bekräftas. Kontrollera status.';
+    }finally{
+      this.guardBusy=false;this.next=0;void this.update();
+    }
+  }
   async update(){
     if(!this.isConnected||document.hidden)return;
     if(this.online&&this.source&&!this.busy&&!(Date.now()<this.next)){
@@ -82,6 +117,9 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
   }
   draw(){
     const el=id=>this.shadowRoot.getElementById(id),put=(id,v)=>{if(el(id).textContent!==v)el(id).textContent=v};
+    const armed=this.source?.attributes.armed;
+    el('guardToggle').disabled=!!this.guardBusy||!this.online||typeof armed!=='boolean'||this.source?.state==='unavailable';
+    put('guardToggle',this.guardBusy?'Ändrar…':armed===true?'Stäng av':armed===false?'Aktivera':'Säkringsvakt –');
     const d=this.data,now=Date.now()/1000;
     const live=this.online&&d&&now>=d.sample&&now-d.sample<12;
     const status=live?this.source.state:'unavailable';
@@ -104,15 +142,15 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
     put('mean',meanCurrent(v.slice(3,6)));
     put('ev','Laddbox · '+v.slice(3,6).map((a,i)=>'L'+(i+1)+' '+fmt(a)).join('  ·  '));
     const grid=v.slice(0,3);
-    let partial=false,small=[];
+    const gray=[],small=[];
     this.shadowRoot.querySelectorAll('.track').forEach((bar,i)=>{
       const a=grid[i],c=v[i+3],name='l'+(i+1);
       put(name,fmt(a));el(name).className=a>=15.5?'hot':'';
-      const pair=splitPhase(a,c,d?.times?.[name]-d?.times?.['ev'+(i+1)],v[9]);
-      if(!pair&&a!=null)partial=true;
+      const {pair,reason}=phaseBreakdown(a,c,d?.times?.[name]-d?.times?.['ev'+(i+1)],v[9]);
+      if(!pair&&a!=null)gray.push(['L'+(i+1),reason]);
       bar.classList.toggle('single',!pair);
       const parts=pair||[a??0,0];
-      bar.title=pair?'Övrigt ≈ '+fmt(parts[0])+' · Laddbox '+fmt(c):'Endast nätström';
+      bar.title=pair?'Övrigt ≈ '+fmt(parts[0])+' · Laddbox '+fmt(c):a==null?'Ingen nätström att visa':'Endast nätström: '+reason;
       bar.setAttribute('aria-label',bar.title);
       [...bar.children].forEach((seg,j)=>{
         const pct=100*parts[j]/Math.max(16,a??0), width=bar.clientWidth*pct/100;
@@ -121,7 +159,7 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
         if(pair&&parts[j]>0&&width<26)small.push('L'+(i+1)+(j?' laddbox ':' övrigt ')+fmt(parts[j]));
       });
     });
-    put('note',(small.length?small.join(' · ')+'. ':'')+'Övrigt uppskattas som nätström minus laddbox. Fasordning antas.'+(partial?' Grått visar enbart nätström vid export, tidsskillnad eller osäkra värden.':''));
+    put('note',(small.length?small.join(' · ')+'. ':'')+'Övrigt uppskattas som nätström minus laddbox. Fasordning antas.'+(gray.length?' '+grayNote(gray):''));
     const peak=Math.max(...grid);
     put('limiting',grid.every(Number.isFinite)?grid.map((a,i)=>a===peak?'L'+(i+1):null).filter(Boolean).join(' / ')+' · '+fmt(peak):'–');
     put('margin',peak>16?'Över 16 A på L'+(grid.indexOf(peak)+1)+' · '+fmt(peak-16):grid.every(Number.isFinite)?'Nätmarginal till 16 A · '+fmt(16-peak):'Nätmarginal saknas');

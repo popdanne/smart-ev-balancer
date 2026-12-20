@@ -1,4 +1,6 @@
-# Smart EV Balancer 0.3.1
+# Smart EV Balancer 0.3.2
+
+![Smart EV Balancer: hus, sköld och elbil](custom_components/smart_ev_balancer/brand/icon.png)
 
 Första publika testversionen för Home Assistant med trefasövervakning och en valfri säkringsvakt för 3 × 16 A. Avsedd som kompletterande övervakning. Molnanrop kan dröja eller utebli. Behåll installationens ordinarie elektriska skydd. Ingen automatisk start, strömreglering eller ändring av laddboxinställningar.
 
@@ -11,6 +13,10 @@ Kräver Home Assistant 2026.12.0 eller senare. Säkringsvakten är avstängd fr�
 3. Välj valfritt laddboxens tre fasströmmar, solproduktion, nätimport och nätexport. Kontrollera panelen Lastbalansering med administratörskonto. Uppdelningen av faser bygger på antagen fasordning och är bara en uppskattning. Grå staplar visar endast nätström.
 4. För automatiska stopp behöver [Better Tibber](https://github.com/Donkie/better-tibber) installeras separat och vara inloggad i samma HA-instans. Adaptern är skriven för 0.5.0 och använder interna funktioner och ett inofficiellt moln-API. Kontrollera kompatibiliteten före uppdateringar. Exakt ett konto och ett identifierat fordon stöds. Kontrollera i Tibber att rätt bil styr rätt laddbox.
 5. Under integrationens meny väljer du Konfigurera om, väljer fordon, eventuell iPhone via HA Companion och bekräftar automatiska stopp. Bekräfta på nytt vid omkonfigurering. Kritiska notiser kräver tillstånd i iOS. Inga användarlösenord sparas av Smart EV Balancer.
+
+## Reglage i Lastbalansering
+
+En administratör kan stänga av vakten direkt i panelen. Aktivering kräver bekräftelse och det redan valda Better Tibber-fordonet. Valet sparas över omstart. En stoppbegäran som redan skickats kan fortfarande verkställas. Kontrollera därför laddstatus i Tibber vid ett pågående ingripande.
 
 ## Beteende
 

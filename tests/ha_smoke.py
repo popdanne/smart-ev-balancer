@@ -38,6 +38,38 @@ async def run(folder):
     sensor.measurements(api,connection,{'id':1})
     assert connection.send_result.call_args.args[1]['values']['grid_in']==7.2
     assert 'grid_in' not in sensor.packet(hass,cfg,time.time())['values']
+    from homeassistant.exceptions import Unauthorized
+    guard_msg={'id':2,'type':'smart_ev_balancer/set_guard',
+               'expected':False,'enabled':True,'confirmed':True}
+    sensor.set_guard._ws_schema(guard_msg)
+    try:
+        sensor.set_guard(hass,SimpleNamespace(user=SimpleNamespace(is_admin=False)),guard_msg)
+    except Unauthorized:
+        pass
+    else:
+        raise AssertionError('non-admin was allowed to control guard')
+    updated=Mock(side_effect=lambda entry, data: setattr(entry,'data',data))
+    reload=AsyncMock(return_value=True)
+    guard_hass=SimpleNamespace(config_entries=SimpleNamespace(
+        async_update_entry=updated,async_reload=reload))
+    toggled=SimpleNamespace(entry_id='toggle-test',data=dict(cfg,armed=False,vehicle='7x',home='lab'))
+    async def arm(expected=False,enabled=True,confirmed=True):
+        return await sensor.apply_guard(guard_hass,toggled,expected=expected,
+                                        enabled=enabled,confirmed=confirmed)
+    assert await arm(confirmed=False)=='confirm_required'
+    with patch.object(sensor.transport,'match',side_effect=ValueError):
+        assert await arm()=='tibber_unavailable'
+    updated.assert_not_called()
+    with patch.object(sensor.transport,'match',return_value=None) as match:
+        assert await arm() is None
+        match.assert_called_once()
+    assert toggled.data['armed'] is True and toggled.data['vehicle']=='7x'
+    assert await arm()=='changed'
+    with patch.object(sensor.transport,'match',side_effect=AssertionError):
+        assert await arm(expected=True,enabled=False,confirmed=False) is None
+    assert toggled.data['armed'] is False
+    assert reload.await_count==2
+
     async def create():
         m=sensor.Monitor(entry)
         m.hass=hass

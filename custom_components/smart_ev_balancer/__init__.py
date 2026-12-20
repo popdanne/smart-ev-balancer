@@ -1,4 +1,6 @@
 """Smart EV Balancer. Nothing runs without a configured entry."""
+import asyncio
+
 DOMAIN = 'smart_ev_balancer'
 
 
@@ -10,14 +12,15 @@ async def async_setup_entry(hass, entry):
     if DOMAIN not in hass.data:
         await hass.http.async_register_static_paths([
             StaticPathConfig(url,str(Path(__file__).with_name('panel.js')),False)])
-        from .sensor import measurements
+        from .sensor import measurements, set_guard
         websocket_api.async_register_command(hass,measurements)
-        hass.data[DOMAIN]=True
+        websocket_api.async_register_command(hass,set_guard)
+        hass.data[DOMAIN]=asyncio.Lock()
     await hass.config_entries.async_forward_entry_setups(entry,['sensor'])
     try:
         await panel_custom.async_register_panel(hass,frontend_url_path='smart-ev-balancer',
             webcomponent_name='smart-ev-live',sidebar_title='Lastbalansering',
-            sidebar_icon='mdi:shield-car',module_url=url+'?v=0.3.1',require_admin=True)
+            sidebar_icon='mdi:shield-car',module_url=url+'?v=0.3.2',require_admin=True)
     except Exception:
         await hass.config_entries.async_unload_platforms(entry,['sensor'])
         raise

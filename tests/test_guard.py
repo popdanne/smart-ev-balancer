@@ -31,6 +31,24 @@ class GuardTest(unittest.TestCase):
         self.evaluate(0,15.6)
         self.assertEqual(self.evaluate(10,15.6,'l1'),'charging')
 
+    def test_cached_report_and_gap(self):
+        self.assertEqual(self.evaluate(100,15.9),'charging')
+        self.assertEqual(self.evaluate(110,15.9,old=10),'charging')
+        self.assertEqual(self.evaluate(116,15.9),'charging')
+        self.assertEqual(self.evaluate(126,15.9),'trip')
+
+    def test_dip_resets_hold(self):
+        self.evaluate(100,16)
+        self.evaluate(109,15.49)
+        self.assertEqual(self.evaluate(110,16),'charging')
+
+    def test_partial_and_old_box(self):
+        v=dict(l1=17,l3=1,connected=1,contactor=1,power=5)
+        p=dict(sample=100,values=v,times=dict.fromkeys(v,100))
+        self.assertEqual(self.guard.evaluate(p,100)[0],'trip')
+        p['times']['power']=64
+        self.assertEqual(self.guard.evaluate(p,100)[0],'stale')
+
     def test_critical(self):
         for k in ['trip','error','cancel','ok']:
             self.assertEqual(bool(payload(dict(stage=k,message='test'))['data']),k in ('trip','error'))

@@ -31,40 +31,73 @@ class SmartEVLive extends HTMLElement {
 <style>
 :host{display:block;height:100%;overflow:auto;background:#f3f6f7;color:#13393a;font:16px/1.5 system-ui}
 main{max-width:900px;margin:auto;padding:16px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-header{justify-content:flex-start}header span{margin-left:auto;background:#e2eaec;border-radius:20px;padding:5px 13px}
-section,details{margin:14px 0;background:white;border:1px solid #dfe6e7;border-radius:20px;padding:20px}
+header{position:relative;justify-content:flex-start}header b{margin-right:auto}
+section{margin:14px 0;background:white;border:1px solid #dfe6e7;border-radius:20px;padding:20px}
 .hero{background:#103d40;color:white}.hero strong{display:block;font-size:clamp(34px,6vw,58px);color:#99f2cd}
 small{font-size:14px}h2{font-size:18px;margin:0 0 12px}summary{cursor:pointer}
 .track{height:28px;display:flex;border-radius:6px;background:linear-gradient(to right,#e9eeee 96.875%,#ffe4bf 96.875%);margin:5px 0 14px;overflow:hidden}
 .track span{background:#104747;color:white;text-align:center;line-height:28px;white-space:nowrap;overflow:hidden;font-size:13px;font-weight:650;flex:none}
 
-header button{font:inherit;font-size:14px;font-weight:650;border:1px solid #769092;border-radius:20px;padding:5px 13px;background:white;color:#13393a;cursor:pointer}header button:disabled{opacity:.55;cursor:default}
-#guardFeedback:empty{display:none}#guardFeedback{font-size:14px;color:#a03915;margin-top:8px}
-#state.on{background:#c8f5e1;color:#07563e}#state.warn,.hot,.warn{color:#a03915}#state.warn{background:#ffe5cb}
-#event:empty{display:none}#event{margin-top:8px}#event,.info{font-size:14px}
+#guardToggle,#sourceHealth summary{font:600 14px/20px system-ui;display:flex;align-items:center;gap:8px;list-style:none;padding:5px 11px;background:white;color:#13393a;border:1px solid #d5dfe0;border-radius:20px;cursor:pointer}
+#guardToggle:disabled{opacity:.6;cursor:default}
+#guardToggle.on{background:#d6f6e8;color:#07563e;border-color:#a1dbc3}
+#guardToggle.warn{background:#ffead1;color:#853609}
+#guardFeedback:empty{display:none}#guardFeedback,.hot{color:#a03915}
+#sourceHealth summary::-webkit-details-marker{display:none}
+#sourceHealth summary:after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg);opacity:.7}
+#sourceHealth[open] summary:after{transform:translateY(2px) rotate(225deg)}
+.health-dot{width:9px;height:9px;border-radius:50%;background:#c64e4e}
+#sourceHealth.ok .health-dot{background:#229b65}
+.health-list{position:absolute;z-index:20;right:0;top:calc(100% + 6px);width:min(360px,100%);box-sizing:border-box;max-height:min(65vh,560px);overflow:auto;overscroll-behavior:contain;padding:5px 14px;border:1px solid #dae4e4;border-radius:14px;background:white;box-shadow:0 8px 26px #1233}
+.health-list .row{font-size:14px;padding:7px 0;border-bottom:1px solid #edf1f1}
+.health-list .row:last-child{border:0}.health-list span{color:#137358;font-variant-numeric:tabular-nums}.health-list .warn{color:#ac3815;font-weight:600}
+.info,#guardFeedback,#events{font-size:14px}
+#events{max-height:210px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none}
+.entry{display:grid;grid-template-columns:9px 1fr auto;align-items:baseline;gap:3px 10px;padding:12px 0;border-top:1px solid #e6eeee}
+.entry:before{content:'';width:8px;height:8px;background:#699092;border-radius:50%}
+.entry.ok:before{background:#19845c}.entry.warn:before{background:#d78012}.entry.error:before{background:#bd4033}
+.entry.error b{color:#ac3815}.entry small{grid-column:2/-1;color:#455f60}.entry time{font-size:12px;font-variant-numeric:tabular-nums}
+@media(max-width:540px){header b{flex:1 0 70%}#sourceHealth{margin-left:auto}.entry time{grid-column:2/-1}.entry{grid-template-columns:8px 1fr}}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:14px}.legend b:before{content:'';display:inline-block;width:10px;height:10px;background:#104747;margin-right:6px;border-radius:3px}.legend b+b:before{background:#137e5f}
 .track span+span{background:#137e5f}.single span{background:#687579}
-</style><main><header><ha-menu-button></ha-menu-button><b>Smart EV Balancer</b><span id="state" role="status"></span><button type="button" id="guardToggle" disabled>Säkringsvakt –</button></header>
+button.history{background:transparent;color:inherit;font:inherit;border:0;text-align:left;padding:0}
+button.history:not(:disabled){cursor:pointer}
+button.history:not(:disabled):hover,button.history:focus-visible{text-decoration:underline;text-underline-offset:3px}
+.metrics button{min-height:44px}
+.health-list button.history{display:flex;width:100%;font-size:14px;padding:7px 0;border-bottom:1px solid #edf1f1}
+</style><main><header><ha-menu-button></ha-menu-button><b>Smart EV Balancer</b><button type="button" id="guardToggle" aria-pressed="false" disabled>Säkringsvakt –</button>
+<details id="sourceHealth"><summary id="health"><span class="health-dot" aria-hidden="true"></span><span id="healthCount" aria-live="polite">–/12</span></summary>
+<div class="health-list">${names.map((n,i)=>`<button disabled type="button" class="history row" data-key="${keys[i]}">${n}<span id="age${i}"></span></button>`).join('')}</div></details></header>
 <div id="guardFeedback" role="status"></div>
-<div id="event"></div>
 <section class="hero"><div class="row"><b id="car"></b><small id="stamp"></small></div><strong><span id="power"></span><span id="mean" title="Medelström för laddboxens tre faser" style="font-size:.72em;white-space:nowrap"></span></strong><div id="ev"></div></section>
 <section><div class="row"><h2>Nätström per fas</h2><small>3 × 16 A · Förvarning 15,5 A</small></div>
 ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><div class="track"><span></span><span></span></div>`).join('')}
 <div class="legend"><b>Övrig nettolast</b><b>Laddbox</b></div><small id="note"></small><div id="margin"></div></section>
-<section class="row">${['Nätimport','Nätexport','Solproduktion'].map((n,i)=>`<div>${n}<br><b id="p${i}"></b></div>`).join('')}</section>
-<details><summary id="health"></summary>${names.map((n,i)=>`<div class="row">${n}<span id="age${i}"></span></div>`).join('')}</details>
-
-<div class="info">Begränsande fas · <b id="limiting"></b><br>Stopp via Tibber vid minst 15,5 A i 10 s eller direkt över 16 A. Molnanrop kan dröja eller utebli. Ingen automatisk återstart.</div></main>`;
+<section class="row metrics">${['Nätimport','Nätexport','Solproduktion'].map((n,i)=>`<button disabled type="button" class="history" data-key="${keys[[8,9,6][i]]}">${n}<br><b id="p${i}"></b></button>`).join('')}</section>
+<div class="info">Begränsande fas · <b id="limiting"></b><br>Stopp via Tibber vid minst 15,5 A i 10 s eller direkt över 16 A. Molnanrop kan dröja eller utebli. Ingen automatisk återstart.</div>
+<section><h2>Händelselogg</h2><div id="events" tabindex="0" role="region" aria-label="Senaste händelser">Inga händelser ännu.</div></section></main>`;
+    const menu=this.shadowRoot.getElementById('sourceHealth');
+    this.historyButtons=this.shadowRoot.querySelectorAll('button.history');
+    this.historyButtons.forEach(b=>b.onclick=()=>{
+      const entityId=this.data?.entities?.[b.dataset.key];
+      if(!this.online||!entityId||!this.h?.states?.[entityId])return;
+      menu.open=false;
+      this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId},bubbles:true,composed:true}));
+    });
+    this.outside=e=>{if(menu.open&&!e.composedPath().includes(menu))menu.open=false};
+    this.onkeydown=e=>{if(e.key==='Escape'&&menu.open){menu.open=false;this.shadowRoot.getElementById('health').focus()}};
     this.shadowRoot.getElementById('guardToggle').onclick=()=>this.toggleGuard();
   }
   connectedCallback(){
     this.visible=()=>{if(!document.hidden){this.next=0;this.update()}};
+    document.addEventListener('pointerdown',this.outside,true);
     document.addEventListener('visibilitychange',this.visible);
     this.tick=setInterval(()=>this.update(),1000);
     this.update()
   }
   disconnectedCallback(){
     clearInterval(this.tick);
+    document.removeEventListener('pointerdown',this.outside,true);
     document.removeEventListener('visibilitychange',this.visible);
     this.data=null;this.next=0
   }
@@ -102,14 +135,32 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
       this.guardBusy=false;this.next=0;void this.update();
     }
   }
+  showEvents(events){
+    if(!events?.length||this.since===events[0].id)return;
+    const list=this.shadowRoot.getElementById('events'),scroll=list.scrollTop,previous=list.scrollHeight;
+    const rows=events.map(event=>{
+      const row=document.createElement('div');
+      row.className='entry '+event.kind;
+      const title=document.createElement('b'),time=document.createElement('time'),reason=document.createElement('small');
+      const date=new Date(event.at*1000);
+      time.dateTime=date.toISOString();
+      time.textContent=date.toLocaleString('sv-SE',{timeZone:this.h?.config?.time_zone,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      title.textContent=event.title;reason.textContent=event.reason;
+      row.append(title,time,reason);
+      return row
+    });
+    list.replaceChildren(...rows);
+    if(scroll)list.scrollTop=scroll+list.scrollHeight-previous;
+    this.since=events[0].id
+  }
   async update(){
     if(!this.isConnected||document.hidden)return;
     if(this.online&&this.source&&!this.busy&&!(Date.now()<this.next)){
       this.busy=true;this.next=Date.now()+5000;
-      const source=this.source;
+      const source=this.source,requested=Date.now();
       try{
-        const data=await this.h.callWS({type:'smart_ev_balancer/measurements'});
-        if(this.online&&this.isConnected&&this.source===source)this.data=data
+        const data=await this.h.callWS({type:'smart_ev_balancer/measurements',since:this.since||''});
+        if(this.online&&this.isConnected&&this.source===source){this.requested=requested;this.data=data;this.showEvents(data.events)}
       }catch{this.data=null}
       finally{this.busy=false}
     }
@@ -119,25 +170,38 @@ ${[1,2,3].map(i=>`<div class="row"><b>L${i}</b><span id="l${i}"></span></div><di
     const el=id=>this.shadowRoot.getElementById(id),put=(id,v)=>{if(el(id).textContent!==v)el(id).textContent=v};
     const armed=this.source?.attributes.armed;
     el('guardToggle').disabled=!!this.guardBusy||!this.online||typeof armed!=='boolean'||this.source?.state==='unavailable';
-    put('guardToggle',this.guardBusy?'Ändrar…':armed===true?'Stäng av':armed===false?'Aktivera':'Säkringsvakt –');
-    const d=this.data,now=Date.now()/1000;
+
+    // Age reports on the HA clock, conservatively including request latency.
+    const d=this.data,now=d?.sample+(Date.now()-this.requested)/1000;
     const live=this.online&&d&&now>=d.sample&&now-d.sample<12;
+    this.historyButtons.forEach(b=>{
+      const id=d?.entities?.[b.dataset.key];
+      b.disabled=!this.online||!id||!this.h?.states?.[id];
+      b.title=b.disabled?'Ingen tillgänglig entitet':'Visa historik · '+id;
+    });
     const status=live?this.source.state:'unavailable';
-    const label={off:'av',idle:'i beredskap',monitoring:'på',pending:'stoppar…',stale:'mätdata saknas',error:'kontrollera bilen',tibber_unavailable:'Tibber saknas'};
-    put('state','Säkringsvakt · '+(label[status]||'ej redo'));
-    el('state').className=['idle','monitoring'].includes(status)?'on':status==='off'?'':'warn';
-    put('event',this.source?.attributes.last_event||'');
+    const label={idle:'i beredskap',monitoring:'övervakar',pending:'stoppar…',stale:'mätdata saknas',error:'kontrollera bilen',tibber_unavailable:'Tibber saknas'};
+    const button=el('guardToggle'),normal=['idle','monitoring'].includes(status);
+    button.setAttribute('aria-pressed',String(armed===true));
+    button.className=armed?(normal?'on':'warn'):'';
+    button.title=armed?'Stäng av säkringsvakten':'Aktivera säkringsvakten';
+    const extra=armed&&!normal?' · '+(label[status]||'ej redo'):'';
+    put('guardToggle',this.guardBusy?'Ändrar…':'Säkringsvakt '+(armed===true?'på':armed===false?'av':'–')+extra);
+    const selected=k=>!d?.entities||!!d.entities[k];
+    const total=keys.filter(selected).length;
     const v=keys.map((k,i)=>{
       const age=now-d?.times?.[k], value=d?.values?.[k];
-      const ok=live&&age>=0&&age<=limits[i]&&Number.isFinite(value);
-      put('age'+i,ok?Math.floor(age)+' s':'Saknas eller för gammal');
+      const ok=selected(k)&&live&&age>=0&&age<=limits[i]&&Number.isFinite(value);
+      el('age'+i).className=ok?'':'warn';
+      put('age'+i,!selected(k)?'Ej vald':ok?'OK · '+Math.floor(age)+' s':live&&age>limits[i]?'För gammal · '+Math.floor(age)+' s':'Saknas');
       return ok?value:null;
     });
     const count=v.filter(Number.isFinite).length;
-    put('health',live?'HA Green · '+count+'/12 aktuella':'Mätdata saknas');
-    el('health').className=count===12?'':'warn';
+    put('healthCount',count+'/'+total);
+    el('sourceHealth').className=total>0&&count===total?'ok':'warn';
+    el('health').setAttribute('aria-label','Sensorhälsa, '+count+' av '+total+' aktuella');
     put('stamp',live?'Avläst '+new Date(d.sample*1000).toLocaleTimeString('sv-SE'):'Väntar på mätdata');
-    put('car',v[10]==null?'Anslutning okänd':v[10]===0?(v[11]||v[7]>0?'Motstridiga värden':'Urkopplad'):v[11]===1&&v[7]>0?'Laddar':'Ansluten');
+    put('car',v[10]==null?'Anslutning okänd':v[10]===0?(v[11]||v[7]>0?'Motstridiga värden':'Urkopplad'):v[11]===1&&v[7]>0.1?'Laddar':'Ansluten');
     put('power',fmt(v[7],'kW'));
     put('mean',meanCurrent(v.slice(3,6)));
     put('ev','Laddbox · '+v.slice(3,6).map((a,i)=>'L'+(i+1)+' '+fmt(a)).join('  ·  '));

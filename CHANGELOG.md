@@ -1,5 +1,14 @@
 # Versionslogg
 
+## 0.3.3
+
+- Säkringsvaktens statusbricka är nu också brytare. Aktivering kräver bekräftelse.
+- Sensorhälsan visas som en kompakt räknare i sidhuvudet med utfällbara rapportåldrar.
+- Nätimport, nätexport, solproduktion och sensorer i hälsolistan öppnar Home Assistants egen entitetsdialog.
+- Händelseloggen sparar de senaste 50 händelserna lokalt. En ny installation saknar äldre historik.
+- Omstart upprepar inte oförändrad vaktstatus. Räknaren tar hänsyn till valfria sensorer och rapportålder utgår från HA:s klocka.
+- Spärren mot upprepade stoppförsök läses tillbaka före molnanrop.
+
 ## 0.3.2
 
 - **Reglage i Lastbalansering:** administratörer kan aktivera säkringsvakten efter bekräftelse eller stänga av den direkt. Aktivering kräver ett matchande Better Tibber-fordon. Valet sparas över omstart.

@@ -49,7 +49,7 @@ def packet(hass,config,now,keys=KEYS):
     return dict(sample=now,values=values,times=times)
 
 
-@websocket_api.websocket_command({'type':DOMAIN+'/measurements'})
+@websocket_api.websocket_command({'type':DOMAIN+'/measurements',vol.Optional('since'):str})
 @websocket_api.require_admin
 @callback
 def measurements(hass,connection,msg):
@@ -57,7 +57,13 @@ def measurements(hass,connection,msg):
     if len(entries)!=1 or entries[0].state.value!='loaded':
         connection.send_error(msg['id'],'not_loaded','Integration unloaded')
         return
-    connection.send_result(msg['id'],packet(hass,entries[0].data,time.time(),KEYS+EXTRA))
+    entry=entries[0]
+    result=packet(hass,entry.data,time.time(),KEYS+EXTRA)
+    result['entities']={k:entry.data[k] for k in KEYS+EXTRA if entry.data.get(k)}
+    events=getattr(entry,'runtime_data',None) or []
+    if events and msg.get('since')!=events[0]['id']:
+        result['events']=list(events)
+    connection.send_result(msg['id'],result)
 
 
 async def apply_guard(hass, config_entry, *, expected, enabled, confirmed):
@@ -99,6 +105,21 @@ async def set_guard(hass, connection, msg):
             connection.send_result(msg['id'],{'armed':msg['enabled']})
 
 
+ARMED_TITLE='Säkringsvakten aktiverad'
+OFF_TITLE='Säkringsvakten av'
+
+
+def clean_history(rows):
+    # Stored newest first. Keep the original timestamp of each transition.
+    history=[]
+    for row in reversed(rows):
+        if (history and row['title'] in (ARMED_TITLE,OFF_TITLE)
+                and history[-1]['title']==row['title']):
+            continue
+        history.append(row)
+    return history[::-1][:50]
+
+
 def store_key(entry):
     return DOMAIN+'.'+entry.entry_id
 
@@ -132,6 +153,12 @@ class Monitor(SensorEntity):
 
     async def async_added_to_hass(self):
         self.cfg=self.entry.data
+        self.log_store=Store(self.hass,1,store_key(self.entry)+'.events')
+        saved=await self.log_store.async_load() or []
+        self.events=clean_history(saved)
+        if saved!=self.events:
+            self.log_store.async_delay_save(lambda:list(self.events),5)
+        self.entry.runtime_data=self.events
         self.store=Store(self.hass,1,store_key(self.entry))
         self.failed=bool(await self.store.async_load())
         if not self.cfg['armed']:
@@ -151,6 +178,12 @@ class Monitor(SensorEntity):
         self.async_on_remove(async_track_time_interval(self.hass,self.check,timedelta(seconds=2)))
         self.check()
 
+    def log(self,kind,title,reason):
+        self.events.insert(0,dict(id=str(time.time_ns()),at=time.time(),
+                                  kind=kind,title=title,reason=reason,armed=self.cfg['armed']))
+        del self.events[50:]
+        self.log_store.async_delay_save(lambda:list(self.events),5)
+
     async def async_will_remove_from_hass(self):
         self.running=False
         if self.alerts:
@@ -158,6 +191,8 @@ class Monitor(SensorEntity):
         if self.pending:
             self.pending.cancel()
             await asyncio.gather(self.pending,return_exceptions=True)
+            self.log('error','Kontrollen avbröts','Stoppet är inte bekräftat. Kontrollera bilen.')
+        await self.log_store.async_save(list(self.events))
 
     @callback
     def check(self,*_):
@@ -186,6 +221,34 @@ class Monitor(SensorEntity):
     def publish(self,status):
         if self.published==(status,self.detail):
             return
+        initial=self.published is None
+        previous=self.events[0] if self.events else {}
+        # Older events without an armed flag could only be logged while
+        # armed, except for the explicit off event.
+        same=initial and bool(previous) and previous.get(
+            'armed',previous.get('title')!=OFF_TITLE)==self.cfg['armed']
+        if initial and not same:
+            self.log('info',ARMED_TITLE if self.cfg['armed'] else OFF_TITLE,
+                     'Övervakning vid laddning.' if self.cfg['armed'] else 'Enbart mätning. Inga automatiska stopp.')
+        unchanged=same and previous['title']=={
+            'error':'Stopp inte bekräftat','stale':'Mätdata saknas',
+            'tibber_unavailable':'Tibber otillgänglig','monitoring':'Övervakar laddning',
+            'idle':'I beredskap'}.get(status)
+        if status=='pending':
+            self.triggered=time.monotonic()
+            self.log('warn','Gränsen passerad',self.detail+' · Kontrollerar om Tibber kan stoppa laddningen.')
+        elif unchanged:
+            pass
+        elif status=='error' and initial:
+            self.log('error','Stopp inte bekräftat','Tidigare stoppförsök är oklart. Kontrollera bilen.')
+        elif status=='stale':
+            self.log('warn','Mätdata saknas','En eller flera rapporter saknas eller är för gamla.')
+        elif status=='tibber_unavailable':
+            self.log('warn','Tibber otillgänglig','Kontrollera anslutning och valt fordon.')
+        elif status=='monitoring':
+            self.log('info','Övervakar laddning','Vakten följer strömmen på varje fas.')
+        elif status=='idle':
+            self.log('info','I beredskap','Ingen aktiv laddning uppmätt.')
         self.published=(status,self.detail)
         self._attr_native_value=status
         self._attr_extra_state_attributes={'last_event':self.detail,
@@ -197,10 +260,16 @@ class Monitor(SensorEntity):
         return self.running and self.entry.data.get('armed') and self.guard.evaluate(packet(self.hass,self.cfg,now),now)[0]=='trip'
 
     async def request(self):
-        await self.store.async_save({'unconfirmed':True})
+        # HA Store can log a write failure without raising it. Verify the
+        # marker before any cloud action, including after a disk-full error.
+        marker={'unconfirmed':True,'attempt':time.time_ns()}
+        await self.store.async_save(marker)
+        if await self.store.async_load()!=marker:
+            return 'error'
         if not await transport.stop(self.hass,self.cfg,self.valid):
             return 'cancel'
         after=time.time()
+        self.log('warn','Stopp begärt via Tibber',self.detail+' · Väntar på laddboxens bekräftelse.')
         for _ in range(12):
             await asyncio.sleep(5)
             now=time.time()
@@ -220,6 +289,13 @@ class Monitor(SensorEntity):
         except Exception:
             outcome='error'
         self.failed=outcome=='error'
+        seconds=round(time.monotonic()-self.triggered)
+        if outcome=='ok':
+            self.log('ok','Stopp bekräftat',f'{self.detail} · Efter {seconds} s var kontaktorn öppen och effekten under 0,1 kW.')
+        elif outcome=='cancel':
+            self.log('info','Stopp avbrutet',self.detail+' · Villkoren ändrades före sändning.')
+        else:
+            self.log('error','Stopp inte bekräftat',self.detail+' · Kontrollera bilen och Tibber. Nya försök spärrade.')
         self.detail+=' · '+outcome
         if self.running and self.alerts:
             self.alerts.finish(outcome)

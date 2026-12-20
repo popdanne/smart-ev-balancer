@@ -2,21 +2,22 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 let Panel,now=1000000,timer,listener,requests=0,commands=[],approved=false,confirmations=0;
 const document={hidden:false,
-  addEventListener(_,fn){listener=fn},
-  removeEventListener(_,fn){assert.equal(fn,listener);listener=null}};
-const nodes={};
+  addEventListener(type,fn){if(type==='visibilitychange')listener=fn},
+  removeEventListener(type,fn){if(type==='visibilitychange'){assert.equal(fn,listener);listener=null}},
+  createElement(){return {append(...children){this.children=children}}}};
+const nodes={},historyButtons=['grid_in','grid_out','solar'].map(key=>({dataset:{key}}));
 class Element {
   attachShadow(){
     this.isConnected=true;
     return this.shadowRoot={
-      querySelector:()=>({}),querySelectorAll:()=>[],
-      getElementById:id=>nodes[id]??={}
+      querySelector:()=>({}),querySelectorAll:q=>q==='button.history'?historyButtons:[],
+      getElementById:id=>nodes[id]??={setAttribute(k,v){this[k]=v},replaceChildren(...rows){this.rows=rows},focus(){}}
     }
   }
 }
 class Clock extends Date {static now(){return now}}
 const ctx={
-  document,confirm(){++confirmations;return approved},Date:Clock,HTMLElement:Element,
+  document,CustomEvent:class{constructor(type,opts){this.type=type;Object.assign(this,opts)}},confirm(){++confirmations;return approved},Date:Clock,HTMLElement:Element,
   customElements:{get(){},define(_,cls){Panel=cls}},
   setInterval(fn){timer=fn;return fn},clearInterval(fn){assert.equal(fn,timer);timer=null}
 };
@@ -44,6 +45,46 @@ async function run(){
   panel.hass=h;
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(nodes.power.textContent,'6,1 kW');
+  assert(historyButtons.every(b=>b.disabled));
+  const arrivals=[];
+  panel.dispatchEvent=event=>arrivals.push(event);
+  panel.data.entities={power:'sensor.power'};
+  for(const b of historyButtons){
+    const id='sensor.custom_'+b.dataset.key;
+    h.states[id]={entity_id:id,attributes:{}};
+    panel.data.entities[b.dataset.key]=id;
+    panel.draw();
+    assert.equal(b.disabled,false);
+    b.onclick();
+    const last=arrivals.at(-1);
+    assert(last.bubbles&&last.composed&&last.type==='hass-more-info');
+    assert.equal(last.detail.entityId,id);
+  }
+  assert.equal(nodes.healthCount.textContent,'1/4');
+  assert.equal(nodes.age3.textContent,'Ej vald');
+  nodes.sourceHealth.open=true;
+  panel.onkeydown({key:'Escape'});
+  assert.equal(nodes.sourceHealth.open,false);
+  panel.showEvents([{id:'1',kind:'warn',at:1000,title:'Gränsen passerad',reason:'L2'}]);
+  assert.equal(nodes.events.rows[0].children[2].textContent,'L2');
+  const keys=vm.runInContext('keys',ctx);
+  panel.data={sample:1000,values:Object.fromEntries(keys.map(k=>[k,0])),times:Object.fromEntries(keys.map(k=>[k,1000]))};
+  panel.draw();
+  assert.equal(nodes.healthCount.textContent,'12/12');
+  assert.equal(nodes.sourceHealth.className,'ok');
+  panel.data.entities=Object.fromEntries(keys.filter((_,i)=>i<3||i===7||i>=10).map(k=>[k,'sensor.'+k]));
+  panel.draw();
+  assert.equal(nodes.healthCount.textContent,'6/6');
+  assert.equal(nodes.sourceHealth.className,'ok');
+  delete panel.data.entities;
+  panel.requested=now+3600000;
+  now+=3600000;
+  panel.draw();
+  assert.equal(nodes.healthCount.textContent,'12/12');
+  panel.data.times.l2=980;
+  panel.draw();
+  assert.equal(nodes.healthCount.textContent,'11/12');
+  assert.equal(nodes.sourceHealth.className,'warn');
   for(let i=0;i<10000;i++)panel.hass=h;
   assert.equal(requests,1);
   now+=5000;
@@ -57,7 +98,7 @@ async function run(){
   listener();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(requests,3);
-  assert.equal(nodes.guardToggle.textContent,'Aktivera');
+  assert.equal(nodes.guardToggle.textContent,'Säkringsvakt av');
   await nodes.guardToggle.onclick();
   assert.equal(commands.length,0);
   approved=true;
@@ -68,7 +109,7 @@ async function run(){
   h.states['sensor.guard']={...h.states['sensor.guard'],attributes:{smart_ev_guard:true,armed:true}};
   panel.hass=h;
   await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(nodes.guardToggle.textContent,'Stäng av');
+  assert.equal(nodes.guardToggle.textContent,'Säkringsvakt på');
   await nodes.guardToggle.onclick();
   assert.equal(commands.length,2);
   assert.equal(commands[1].enabled,false);

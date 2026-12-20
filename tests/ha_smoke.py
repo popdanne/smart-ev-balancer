@@ -37,6 +37,8 @@ async def run(folder):
     api=SimpleNamespace(config_entries=SimpleNamespace(async_entries=lambda _: [entry]),states=hass.states)
     sensor.measurements(api,connection,{'id':1})
     assert connection.send_result.call_args.args[1]['values']['grid_in']==7.2
+    assert connection.send_result.call_args.args[1]['entities']['grid_in']=='sensor.grid_in'
+    assert 'solar' not in connection.send_result.call_args.args[1]['entities']
     assert 'grid_in' not in sensor.packet(hass,cfg,time.time())['values']
     from homeassistant.exceptions import Unauthorized
     guard_msg={'id':2,'type':'smart_ev_balancer/set_guard',
@@ -118,9 +120,18 @@ async def run(folder):
         if m.pending:
             await m.pending
         assert m.native_value=='error',m.native_value
+        assert m.events[0]['kind']=='error'
+        assert '18,40' in m.events[0]['reason']
+        last=m.events[0]['id']
+        sensor.measurements(api,connection,{'id':1,'since':last})
+        assert 'events' not in connection.send_result.call_args.args[1]
         await m.async_will_remove_from_hass()
         n=await create()
         assert n.native_value=='error'
+        assert n.events[0]['id']==last
+        for i in range(60):
+            n.log('info',str(i),'test')
+        assert len(n.events)==50 and n.events[-1]['title']=='10'
         assert stop.await_count==1
         await n.async_will_remove_from_hass()
         cfg['armed']=False
@@ -131,7 +142,81 @@ async def run(folder):
         off.check()
         assert off.native_value=='off'
         assert stop.await_count==1
+        original=off.events[0].copy()
+        for i in range(2):
+            off.log('info','Säkringsvakten av','Enbart mätning. Inga automatiska stopp.')
+        await off.async_will_remove_from_hass()
+        for i in range(3):
+            off=await create()
+            assert off.events[0]==original and off.events[1]['title']!='Säkringsvakten av'
+            await off.async_will_remove_from_hass()
+        state('l2',10,'A')
+        cfg['armed']=True
+        active=await create()
+        saved=list(active.events)
+        await active.async_will_remove_from_hass()
+        active=await create()
+        assert active.events==saved
+        await active.async_will_remove_from_hass()
+        cfg['armed']=False
+        off=await create()
+        assert [e['title'] for e in off.events[:4]]==['Säkringsvakten av','Övervakar laddning','Säkringsvakten aktiverad','Säkringsvakten av']
+        await off.async_will_remove_from_hass()
+        print('Verified duplicate cleanup, 3 disabled reloads, armed reload and off-on-off')
         print('HA smoke passed: 6.1 kW, L2, one attempt, lock restored, disable')
+    # Exercise the complete monitor and adapter with a fake cloud client.
+    cfg.update(armed=True,vehicle='car',home='lab')
+    dev=SimpleNamespace(id='car',home_id='lab')
+    action='grpc.vehicle.stopCharging:test'
+    def response(status):
+        return {'me':{'vehicle':{'chargingStatus':status,'actionButtons':[
+            {'action':'grpc.vehicle.startCharging','enabled':True},
+            {'action':action,'enabled':True}]}}}
+    async def cloud(query,*args,**kwargs):
+        if query=='fake mutation':
+            async def report():
+                await asyncio.sleep(0.05)
+                state('contactor','off')
+                state('power',0,'W')
+            hass.async_create_task(report())
+            return {}
+        return response('charging' if not args and hass.states.get(cfg['contactor']).state=='on' else 'not_charging')
+    client=SimpleNamespace(gql=AsyncMock(side_effect=cloud))
+    with patch.dict('sys.modules',{'custom_components.tibber_app.queries':
+            SimpleNamespace(SET_VEHICLE_SETTINGS='fake mutation')}),patch.object(
+            sensor.transport,'device',return_value=(client,dev)):
+        m=await create()
+        with patch.object(m.store,'async_save',new=AsyncMock()):
+            assert await m.request()=='error'
+            client.gql.assert_not_awaited()
+        dev.home_id='other'
+        try:
+            await sensor.transport.stop(hass,cfg,lambda:True)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('wrong home accepted')
+        client.gql.assert_not_awaited()
+        dev.home_id='lab'
+        state('l2',17,'A')
+        m.check()
+        task=m.pending
+        for _ in range(20):
+            m.check()
+        await task
+        assert m.native_value=='idle'
+        assert [e['title'] for e in m.events[:4]]==[
+            'I beredskap','Stopp bekräftat','Stopp begärt via Tibber','Gränsen passerad']
+        calls=client.gql.await_args_list
+        assert len(calls)==3 and all(c.kwargs=={'retries':1} for c in calls)
+        assert calls[1].args==('fake mutation',dict(vehicleId='car',homeId='lab',
+            settings=[dict(key='action',value=action)]))
+        assert not await m.store.async_load()
+        client.gql.side_effect=[response('charging')]
+        assert not await sensor.transport.stop(hass,cfg,lambda:False)
+        assert client.gql.await_count==4
+        await m.async_will_remove_from_hass()
+        print('Verified write failure, wrong home, one stop, fresh confirmation and cancelled action')
     await hass.async_stop(force=True)
 
 

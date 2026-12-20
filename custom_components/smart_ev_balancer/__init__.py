@@ -20,7 +20,7 @@ async def async_setup_entry(hass, entry):
     try:
         await panel_custom.async_register_panel(hass,frontend_url_path='smart-ev-balancer',
             webcomponent_name='smart-ev-live',sidebar_title='Lastbalansering',
-            sidebar_icon='mdi:shield-car',module_url=url+'?v=0.3.2',require_admin=True)
+            sidebar_icon='mdi:shield-car',module_url=url+'?v=0.3.3&ui=2',require_admin=True)
     except Exception:
         await hass.config_entries.async_unload_platforms(entry,['sensor'])
         raise
@@ -39,3 +39,4 @@ async def async_remove_entry(hass,entry):
     from homeassistant.helpers.storage import Store
     from .sensor import store_key
     await Store(hass,1,store_key(entry)).async_remove()
+    await Store(hass,1,store_key(entry)+'.events').async_remove()

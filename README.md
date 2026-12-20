@@ -1,8 +1,8 @@
-# Smart EV Balancer 0.3.2
+# Smart EV Balancer 0.3.3
 
 ![Smart EV Balancer: hus, sköld och elbil](custom_components/smart_ev_balancer/brand/icon.png)
 
-Första publika testversionen för Home Assistant med trefasövervakning och en valfri säkringsvakt för 3 × 16 A. Avsedd som kompletterande övervakning. Molnanrop kan dröja eller utebli. Behåll installationens ordinarie elektriska skydd. Ingen automatisk start, strömreglering eller ändring av laddboxinställningar.
+Testversion för Home Assistant med trefasövervakning och en valfri säkringsvakt för 3 × 16 A. Avsedd som kompletterande övervakning. Molnanrop kan dröja eller utebli. Behåll installationens ordinarie elektriska skydd. Ingen automatisk start, strömreglering eller ändring av laddboxinställningar.
 
 ## Installation via HACS
 
@@ -14,13 +14,19 @@ Kräver Home Assistant 2026.12.0 eller senare. Säkringsvakten är avstängd fr�
 4. För automatiska stopp behöver [Better Tibber](https://github.com/Donkie/better-tibber) installeras separat och vara inloggad i samma HA-instans. Adaptern är skriven för 0.5.0 och använder interna funktioner och ett inofficiellt moln-API. Kontrollera kompatibiliteten före uppdateringar. Exakt ett konto och ett identifierat fordon stöds. Kontrollera i Tibber att rätt bil styr rätt laddbox.
 5. Under integrationens meny väljer du Konfigurera om, väljer fordon, eventuell iPhone via HA Companion och bekräftar automatiska stopp. Bekräfta på nytt vid omkonfigurering. Kritiska notiser kräver tillstånd i iOS. Inga användarlösenord sparas av Smart EV Balancer.
 
+## Panel och historik
+
+Sensorhälsan räknar valda sensorer med aktuella värden. Sex obligatoriska sensorer ger som bäst 6/6 och alla valda ger 12/12. Öppna listan för rapportålder och klicka på en vald sensor för HA:s entitetsdialog. Historik beror på vad Recorder sparar.
+
+Händelseloggen sparar upp till 50 händelser lokalt och tas bort med integrationen. Loggen sparas med fem sekunders fördröjning. Vid oväntat avbrott kan de senaste raderna saknas. Spärren för obekräftade stopp sparas och kontrolleras separat före stoppförsöket.
+
 ## Reglage i Lastbalansering
 
 En administratör kan stänga av vakten direkt i panelen. Aktivering kräver bekräftelse och det redan valda Better Tibber-fordonet. Valet sparas över omstart. En stoppbegäran som redan skickats kan fortfarande verkställas. Kontrollera därför laddstatus i Tibber vid ett pågående ingripande.
 
 ## Beteende
 
-Vid ansluten bil, sluten kontaktor och mer än 0,1 kW begär vakten ett stopp vid över 16 A direkt eller minst 15,5 A under 10 sekunder på samma fas. Källrapporterna måste täcka perioden. Nätdata får vara högst 15 sekunder gamla, laddboxdata högst 35 sekunder. En hög färsk fas kan utlösa stopp även om en annan fas saknas. Övervakning innebär inte att Tibber garanterar ett stopp.
+Vid ansluten bil, sluten kontaktor och mer än 0,1 kW begär vakten ett stopp vid över 16 A direkt eller minst 15,5 A under 10 sekunder på samma fas. Källrapporterna måste täcka perioden. Nätdata får vara högst 15 sekunder gamla, laddboxdata högst 35 sekunder. Över 16 A på en färsk fas kan utlösa stopp även om en annan fas saknas. För regeln på 10 sekunder krävs aktuella värden från alla tre faserna. Övervakning innebär inte att Tibber garanterar ett stopp.
 
 Vid aktivering finns vakten kvar efter omstart. Ett obekräftat stopp spärrar vidare försök även efter omstart. Kontrollera bilen och Tibber, spara med automatiska stopp av och aktivera sedan igen för att återställa. Tibbers schema kan behöva återaktiveras manuellt. Vid inaktivering eller avinstallation kan redan skickade kommandon fortfarande verkställas.
 
